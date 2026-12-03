@@ -1,5 +1,7 @@
 <?php
 // Servidor MCP de PagitOS (Streamable HTTP, sin estado)
+require __DIR__ . '/app/conexion/Conexion.php';
+require __DIR__ . '/app/datos/RepositorioSql.php';
 require __DIR__ . '/app/tools.php';
 
 function salir(int $http, ?array $body = null): void {
@@ -41,8 +43,8 @@ switch ($m['method']) {
         ok($id, ['tools' => definiciones($sim)]);
     case 'tools/call':
         try {
-            $db = new PDO($cfg['db_dsn'], $cfg['db_user'], $cfg['db_pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $r = ejecutar($db, $sim, (string)($p['name'] ?? ''), (array)($p['arguments'] ?? []));
+            $repo = new RepositorioSql(Conexion::abrir($cfg));
+            $r = ejecutar($repo, $sim, (string)($p['name'] ?? ''), (array)($p['arguments'] ?? []));
             ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
         } catch (ErrorNegocio $e) {
             ok($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);

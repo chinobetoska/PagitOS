@@ -1,20 +1,22 @@
-# PagitOS - MCP (PHP + MySQL, cobros SIMULADOS)
+# PagitOS - MCP (PHP, cobros SIMULADOS)
 
-## Subir a Hostinger
-1. Sube estos archivos al repo y conectalo en hPanel (Git) a la carpeta del sitio.
-2. Crea la base MySQL e importa `app/schema.sql` en phpMyAdmin.
-3. En el servidor copia `app/config.example.php` a `app/config.php` y llena los datos.
-4. Genera el token (minimo 32 caracteres): `php -r "echo bin2hex(random_bytes(32));"`
-5. Comprueba que `/app/config.php` y `/app/schema.sql` respondan 403.
+## Capas
+- `app/conexion/` a que base se conecta
+- `app/datos/`    consultas (contrato `Repositorio`)
+- `app/tools.php` logica de deudas y cobros
+- `mcp.php`       protocolo MCP
 
-## Conectar
-URL: `https://TU-DOMINIO/mcp.php`  con header `Authorization: Bearer TU_TOKEN`
-(el cliente MCP debe permitir headers personalizados).
+## Cambiar de base
+En `app/config.php` pon `'on' => true` en UNA sola base. Cambiar el interruptor NO copia datos.
+Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; MongoDB requeriria otro repositorio.
 
-## Flujo
-registrar_deuda -> consultar_deuda -> preparar_cobro -> (confirmas) -> confirmar_cobro -> simular_pago -> consultar_cobro
+## Exportar datos
+`php app/migrar.php supabase mysql` (esquema creado y tablas vacias en destino).
+
+## Despliegue (Hostinger)
+1. Conecta el repo por Git. 2. Crea `app/config.php` desde el ejemplo.
+3. Verifica que `/app/config.php` responda 403.
+Cliente MCP: `https://TU-DOMINIO/mcp.php` con `Authorization: Bearer TU_TOKEN`.
 
 ## Pendiente
-- Integrar API de pey y webhook verificado (Standard Webhooks).
-- La confirmacion depende del asistente: antes de cobrar real, agregar confirmacion en pantalla.
-- Un solo negocio por instalacion.
+API de pey, webhook verificado y confirmacion en pantalla antes de cobros reales.

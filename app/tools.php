@@ -1,12 +1,6 @@
 <?php
 class ErrorNegocio extends RuntimeException {}
 
-function q(PDO $db, string $sql, array $p = []): PDOStatement {
-    $s = $db->prepare($sql);
-    $s->execute($p);
-    return $s;
-}
-
 function texto(array $a, string $k, int $max): string {
     $v = isset($a[$k]) && is_string($a[$k]) ? trim($a[$k]) : '';
     if ($v === '' || strlen($v) > $max) throw new ErrorNegocio("Falta o es muy largo: $k");
@@ -38,70 +32,56 @@ function definiciones(bool $simulado): array {
     return $lista;
 }
 
-function cobro(PDO $db, int $id): array {
-    $c = q($db, 'SELECT c.id cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, d.cliente, d.concepto, d.saldo_centavos
-                 FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$id])->fetch(PDO::FETCH_ASSOC);
-    if (!$c) throw new ErrorNegocio('Cobro no encontrado');
-    return $c;
+// CAPA DE LOGICA: solo habla con el contrato Repositorio.
+function cobro(Repositorio $repo, int $id): array {
+    return $repo->cobro($id) ?? throw new ErrorNegocio('Cobro no encontrado');
 }
 
 // Saldo que aun no esta comprometido en cobros pendientes
-function disponible(PDO $db, int $deuda): int {
-    $bloqueo = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-    $saldo = q($db, "SELECT saldo_centavos FROM deudas WHERE id = ?$bloqueo", [$deuda])->fetchColumn();
-    if ($saldo === false) throw new ErrorNegocio('Deuda no encontrada');
-    $pend = q($db, "SELECT COALESCE(SUM(monto_centavos),0) FROM cobros WHERE deuda_id = ? AND estado = 'pendiente'$bloqueo", [$deuda])->fetchColumn();
-    return (int)$saldo - (int)$pend;
+function disponible(Repositorio $repo, int $deuda, bool $bloquear = false): int {
+    $saldo = $repo->saldo($deuda, $bloquear) ?? throw new ErrorNegocio('Deuda no encontrada');
+    return $saldo - $repo->pendiente($deuda);
 }
 
-function ejecutar(PDO $db, bool $simulado, string $nombre, array $a): array {
+function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a): array {
     switch ($nombre) {
         case 'registrar_deuda':
             $m = entero($a, 'monto_centavos');
-            q($db, 'INSERT INTO deudas (cliente, concepto, monto_centavos, saldo_centavos) VALUES (?,?,?,?)',
-              [texto($a, 'cliente', 100), texto($a, 'concepto', 200), $m, $m]);
-            return ['deuda_id' => (int)$db->lastInsertId(), 'saldo_centavos' => $m];
+            $id = $repo->crearDeuda(texto($a, 'cliente', 100), texto($a, 'concepto', 200), $m);
+            return ['deuda_id' => $id, 'saldo_centavos' => $m];
 
         case 'consultar_deuda':
-            $n = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], texto($a, 'cliente', 100));
-            return ['deudas' => q($db, "SELECT id deuda_id, cliente, concepto, saldo_centavos FROM deudas
-                    WHERE saldo_centavos > 0 AND cliente LIKE ? ESCAPE '!' LIMIT 20", ["%$n%"])->fetchAll(PDO::FETCH_ASSOC)];
+            return ['deudas' => $repo->buscarDeudas(texto($a, 'cliente', 100))];
 
         case 'preparar_cobro':
             $d = entero($a, 'deuda_id');
             $m = entero($a, 'monto_centavos');
-            if ($m > disponible($db, $d)) throw new ErrorNegocio('El monto supera el saldo disponible');
-            q($db, 'INSERT INTO cobros (deuda_id, monto_centavos) VALUES (?,?)', [$d, $m]);
-            return cobro($db, (int)$db->lastInsertId()) + ['siguiente' => 'Pide confirmacion al usuario'];
+            if ($m > disponible($repo, $d)) throw new ErrorNegocio('El monto supera el saldo disponible');
+            return cobro($repo, $repo->crearCobro($d, $m)) + ['siguiente' => 'Pide confirmacion al usuario'];
 
         case 'confirmar_cobro':
         case 'simular_pago':
-            if ($nombre === 'simular_pago' && !$simulado) throw new ErrorNegocio('Solo disponible en modo simulado');
             // Mientras no se integre pey, nunca se generan cobros reales
             if (!$simulado) throw new ErrorNegocio('La integracion real con pey aun no esta implementada');
             $id = entero($a, 'cobro_id');
-            $db->beginTransaction();
-            try {
-                $c = cobro($db, $id);
+            $repo->transaccion(function () use ($repo, $nombre, $id) {
+                $c = cobro($repo, $id);
+                $d = (int)$c['deuda_id'];
+                $m = (int)$c['monto_centavos'];
+                $libre = disponible($repo, $d, true); // bloquea la deuda
                 if ($nombre === 'confirmar_cobro') {
-                    if ((int)$c['monto_centavos'] > disponible($db, (int)$c['deuda_id'])) throw new ErrorNegocio('El monto supera el saldo disponible');
-                    $r = q($db, "UPDATE cobros SET estado = 'pendiente', referencia = ? WHERE id = ? AND estado = 'preparado'", ["SIM-$id", $id]);
+                    if ($m > $libre) throw new ErrorNegocio('El monto supera el saldo disponible');
+                    $listo = $repo->cambiarEstado($id, 'preparado', 'pendiente', "SIM-$id");
                 } else {
-                    $r = q($db, "UPDATE cobros SET estado = 'pagado' WHERE id = ? AND estado = 'pendiente'", [$id]);
+                    $listo = $repo->cambiarEstado($id, 'pendiente', 'pagado');
+                    if ($listo) $repo->abonar($d, $m);
                 }
-                if ($r->rowCount() !== 1) throw new ErrorNegocio('El cobro no esta en el estado correcto');
-                if ($nombre === 'simular_pago') {
-                    q($db, 'UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?', [$c['monto_centavos'], $c['deuda_id']]);
-                }
-                $db->commit();
-            } catch (Throwable $e) {
-                $db->rollBack();
-                throw $e;
-            }
-            return cobro($db, $id) + ['simulado' => true];
+                if (!$listo) throw new ErrorNegocio('El cobro no esta en el estado correcto');
+            });
+            return cobro($repo, $id) + ['simulado' => true];
 
         case 'consultar_cobro':
-            return cobro($db, entero($a, 'cobro_id'));
+            return cobro($repo, entero($a, 'cobro_id'));
     }
     throw new ErrorNegocio('Herramienta desconocida');
 }
