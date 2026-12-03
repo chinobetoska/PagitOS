@@ -1,0 +1,17 @@
+CREATE TABLE deudas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  cliente VARCHAR(100) NOT NULL,
+  concepto VARCHAR(200) NOT NULL,
+  monto_centavos INT NOT NULL,
+  saldo_centavos INT NOT NULL,
+  creada TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE cobros (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  deuda_id INT NOT NULL,
+  monto_centavos INT NOT NULL,
+  estado VARCHAR(20) NOT NULL DEFAULT 'preparado',
+  referencia VARCHAR(100) NULL,
+  creado TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (deuda_id) REFERENCES deudas(id)
+);

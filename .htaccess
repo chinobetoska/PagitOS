@@ -1,0 +1,8 @@
+Options -Indexes
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+RewriteRule ^(app|\.git)(/|$) - [F,L]
+<FilesMatch "\.(md|sql|log)$|^\.">
+  Require all denied
+</FilesMatch>

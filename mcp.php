@@ -1,0 +1,55 @@
+<?php
+// Servidor MCP de PagitOS (Streamable HTTP, sin estado)
+require __DIR__ . '/app/tools.php';
+
+function salir(int $http, ?array $body = null): void {
+    http_response_code($http);
+    if ($body !== null) {
+        header('Content-Type: application/json');
+        echo json_encode($body, JSON_UNESCAPED_UNICODE);
+    }
+    exit;
+}
+function ok($id, $res): void { salir(200, ['jsonrpc' => '2.0', 'id' => $id, 'result' => $res]); }
+function falla($id, int $cod, string $msg, int $http = 200): void {
+    salir($http, ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $cod, 'message' => $msg]]);
+}
+
+$ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
+if (!is_file($ruta)) falla(null, -32603, 'Falta config.php', 500);
+$cfg = require $ruta;
+
+$auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+if (strlen($cfg['mcp_token']) < 32 || !hash_equals('Bearer ' . $cfg['mcp_token'], $auth)) falla(null, -32001, 'No autorizado', 401);
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { header('Allow: POST'); salir(405); }
+
+$m = json_decode(file_get_contents('php://input'), true);
+if (!is_array($m) || !isset($m['method'])) falla(null, -32600, 'Peticion invalida', 400);
+if (!array_key_exists('id', $m)) salir(202); // notificaciones
+$id = $m['id'];
+$p = is_array($m['params'] ?? null) ? $m['params'] : [];
+$sim = (bool)$cfg['simulado'];
+
+switch ($m['method']) {
+    case 'initialize':
+        $versiones = ['2025-03-26', '2025-06-18', '2025-11-25'];
+        $v = in_array($p['protocolVersion'] ?? '', $versiones, true) ? $p['protocolVersion'] : '2025-06-18';
+        ok($id, ['protocolVersion' => $v, 'capabilities' => ['tools' => new stdClass()], 'serverInfo' => ['name' => 'pagitos', 'version' => '0.1.0']]);
+    case 'ping':
+        ok($id, new stdClass());
+    case 'tools/list':
+        ok($id, ['tools' => definiciones($sim)]);
+    case 'tools/call':
+        try {
+            $db = new PDO($cfg['db_dsn'], $cfg['db_user'], $cfg['db_pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $r = ejecutar($db, $sim, (string)($p['name'] ?? ''), (array)($p['arguments'] ?? []));
+            ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
+        } catch (ErrorNegocio $e) {
+            ok($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            ok($id, ['content' => [['type' => 'text', 'text' => 'Error interno']], 'isError' => true]);
+        }
+    default:
+        falla($id, -32601, 'Metodo no soportado');
+}
