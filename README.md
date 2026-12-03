@@ -13,6 +13,9 @@ Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; Mon
 ## Exportar datos
 `php app/migrar.php supabase mysql` (esquema creado y tablas vacias en destino).
 
+## Pantalla web
+`index.php`: requiere `ui_password_hash` en `app/config.php`.
+
 ## Despliegue (Hostinger)
 1. Conecta el repo por Git. 2. Crea `app/config.php` desde el ejemplo.
 3. Verifica que `/app/config.php` responda 403.

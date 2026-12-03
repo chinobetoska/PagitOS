@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PagitOS</title>
+<link rel="stylesheet" href="assets/estilo.css">
+</head>
+<body>
+<header><b>🦎 PagitOS</b><?php if ($dentro): ?><form method="post"><?= campo('salir') ?><button class="liga">Salir</button></form><?php endif ?></header>
+<?php if ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
+<main>
+<?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif ?>
+<?php if (!$dentro): ?>
+  <section><h1>Entrar</h1>
+  <form method="post"><?= campo('entrar') ?>
+    <label>Clave<input type="password" name="clave" required autocomplete="current-password"></label>
+    <button>Entrar</button>
+  </form></section>
+<?php elseif ($fatal): ?>
+  <p class="aviso"><?= e($fatal) ?></p>
+<?php elseif ($cobro): ?>
+  <section class="centro">
+    <p><?= e($cobro['cliente']) ?> · <?= e($cobro['concepto']) ?></p>
+    <div class="monto"><?= pesos($cobro['monto_centavos']) ?></div>
+    <p><span class="estado <?= e($cobro['estado']) ?>"><?= e($cobro['estado']) ?></span></p>
+    <?php if ($cobro['estado'] === 'preparado'): ?>
+      <p>Revisa cliente y monto antes de generar el cobro.</p>
+      <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['cobro_id']]) ?><button>Confirmar cobro</button></form>
+    <?php elseif ($cobro['estado'] === 'pendiente'): ?>
+      <div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
+      <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['cobro_id']]) ?><button>Simular pago</button></form><?php endif ?>
+    <?php else: ?>
+      <p>✅ Pago registrado. Saldo restante: <b><?= pesos($cobro['saldo_centavos']) ?></b></p>
+    <?php endif ?>
+    <p><a href="index.php">← Volver</a></p>
+  </section>
+<?php else: ?>
+  <section><h2>Nueva deuda o venta</h2>
+  <form method="post"><?= campo('registrar') ?>
+    <label>Cliente<input name="cliente" maxlength="100" required></label>
+    <label>Concepto<input name="concepto" maxlength="200" required></label>
+    <label>Monto (MXN)<input name="monto" inputmode="decimal" placeholder="80.00" required></label>
+    <button>Guardar</button>
+  </form></section>
+  <section><h2>Por cobrar</h2>
+  <form method="get" class="fila"><input name="q" placeholder="Buscar cliente" value="<?= e($str($_GET, 'q')) ?>"><button>Buscar</button></form>
+  <?php if (!$deudas): ?><p class="vacio">No hay deudas pendientes.</p><?php endif ?>
+  <?php foreach ($deudas as $d): ?>
+    <article>
+      <div class="linea"><span><b><?= e($d['cliente']) ?></b><br><small><?= e($d['concepto']) ?></small></span><strong><?= pesos($d['saldo_centavos']) ?></strong></div>
+      <form method="post" class="fila"><?= campo('preparar', ['deuda_id' => $d['deuda_id']]) ?>
+        <input name="monto" inputmode="decimal" aria-label="Monto a cobrar" value="<?= e(number_format($d['saldo_centavos'] / 100, 2, '.', '')) ?>" required><button>Cobrar</button>
+      </form>
+    </article>
+  <?php endforeach ?>
+  </section>
+  <?php if ($recientes): ?><section><h2>Cobros recientes</h2>
+  <?php foreach ($recientes as $c): ?>
+    <a class="linea item" href="index.php?cobro=<?= (int)$c['cobro_id'] ?>"><span><?= e($c['cliente']) ?><br><span class="estado <?= e($c['estado']) ?>"><?= e($c['estado']) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+  <?php endforeach ?></section><?php endif ?>
+<?php endif ?>
+</main>
+</body>
+</html>

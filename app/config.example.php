@@ -4,6 +4,8 @@
 return [
     'mcp_token' => '', // aleatorio, minimo 32 caracteres
     'simulado'  => true,
+    // Acceso a la pantalla. Genera el hash: php -r "echo password_hash('TU_CLAVE', PASSWORD_DEFAULT);"
+    'ui_password_hash' => '',
     'bases' => [
         'mysql' => [
             'on'   => true,

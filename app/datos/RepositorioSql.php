@@ -36,6 +36,10 @@ class RepositorioSql implements Repositorio {
         return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, d.cliente, d.concepto, d.saldo_centavos
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$id])->fetch() ?: null;
     }
+    public function cobrosRecientes(): array {
+        return $this->q('SELECT c.id AS cobro_id, c.monto_centavos, c.estado, d.cliente, d.concepto
+            FROM cobros c JOIN deudas d ON d.id = c.deuda_id ORDER BY c.id DESC LIMIT 10')->fetchAll();
+    }
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool {
         return $this->q('UPDATE cobros SET estado = ?, referencia = COALESCE(?, referencia) WHERE id = ? AND estado = ?', [$a, $referencia, $id, $de])->rowCount() === 1;
     }
