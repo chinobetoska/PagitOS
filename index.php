@@ -79,7 +79,7 @@ if ($dentro) {
         ir($post && $str($_POST, 'cobro_id') ? '?cobro=' . (int)$str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
-        $fatal = 'No se pudo conectar o consultar la base de datos.';
+        $fatal = 'No se pudo conectar o consultar la base de datos.' . (!empty($cfg['debug']) ? ' [' . get_class($x) . ': ' . $x->getMessage() . ']' : '');
     }
 }
 $aviso = $_SESSION['aviso'] ?? null; unset($_SESSION['aviso']);
