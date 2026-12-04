@@ -25,7 +25,7 @@ function definiciones(bool $simulado): array {
         $t('registrar_deuda', 'Registra una deuda. El monto va en centavos (80 pesos = 8000).', ['cliente' => $s, 'concepto' => $s, 'monto_centavos' => $i]),
         $t('consultar_deuda', 'Busca deudas pendientes por nombre del cliente.', ['cliente' => $s]),
         $t('preparar_cobro', 'Prepara un cobro SIN enviarlo. Muestra cliente y monto al usuario y pide confirmacion.', ['deuda_id' => $i, 'monto_centavos' => $i]),
-        $t('confirmar_cobro', 'Genera el cobro. Usar solo despues de que el usuario confirme explicitamente.', ['cobro_id' => $i]),
+        $t('confirmar_cobro', $simulado ? 'Genera el cobro. Usar solo despues de que el usuario confirme explicitamente.' : 'No genera cobros reales: el usuario confirma en la pantalla.', ['cobro_id' => $i]),
         $t('consultar_cobro', 'Consulta estado del cobro y saldo de la deuda.', ['cobro_id' => $i]),
     ];
     if ($simulado) $lista[] = $t('simular_pago', 'SOLO PRUEBAS: marca un cobro pendiente como pagado.', ['cobro_id' => $i]);
@@ -43,7 +43,42 @@ function disponible(Repositorio $repo, int $deuda, bool $bloquear = false): int 
     return $saldo - $repo->pendiente($deuda);
 }
 
-function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a): array {
+// Pago confirmado por pey. Repetir la misma transaccion no abona dos veces.
+function registrarPago(Repositorio $repo, string $referencia, string $tx, int $centavos): bool {
+    $c = $repo->cobroPorReferencia($referencia);
+    if (!$c) return false;
+    $repo->transaccion(function () use ($repo, $c, $tx, $centavos) {
+        $repo->saldo((int)$c['deuda_id'], true); // bloquea la deuda
+        if ($repo->pagoRegistrado($tx)) return;
+        $repo->crearPago((int)$c['cobro_id'], $tx, $centavos);
+        $repo->abonar((int)$c['deuda_id'], $centavos);
+        $repo->marcarPagado((int)$c['cobro_id']);
+    });
+    return true;
+}
+
+// Cobro real: aparta el saldo, pide el QR a pey y lo guarda.
+function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
+    $segundos = 600;
+    $repo->transaccion(function () use ($repo, $id, $segundos) {
+        $c = cobro($repo, $id);
+        if ((int)$c['monto_centavos'] > disponible($repo, (int)$c['deuda_id'], true)) throw new ErrorNegocio('El monto supera el saldo disponible');
+        if (!$repo->cambiarEstado($id, 'preparado', 'pendiente')) throw new ErrorNegocio('El cobro no esta en el estado correcto');
+        $repo->expirar($id, time() + $segundos);
+    });
+    $c = cobro($repo, $id);
+    try {
+        $qr = $pey->crearQr((int)$c['monto_centavos'], $c['concepto'], $id, $segundos);
+    } catch (Throwable $e) {
+        $repo->cambiarEstado($id, 'pendiente', 'preparado');
+        $repo->expirar($id, null);
+        throw $e;
+    }
+    $repo->guardarQr($id, $qr['id'], $qr['qrImage'] ?? null);
+    return cobro($repo, $id);
+}
+
+function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?Pey $pey = null): array {
     switch ($nombre) {
         case 'registrar_deuda':
             $m = entero($a, 'monto_centavos');
@@ -61,8 +96,11 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a): 
 
         case 'confirmar_cobro':
         case 'simular_pago':
-            // Mientras no se integre pey, nunca se generan cobros reales
-            if (!$simulado) throw new ErrorNegocio('La integracion real con pey aun no esta implementada');
+            if (!$simulado) {
+                // $pey solo llega desde la pantalla: el asistente no puede cobrar dinero real
+                if ($nombre !== 'confirmar_cobro' || !$pey) throw new ErrorNegocio('Confirma el cobro en la pantalla de PagitOS');
+                return cobrarConPey($repo, $pey, entero($a, 'cobro_id'));
+            }
             $id = entero($a, 'cobro_id');
             $repo->transaccion(function () use ($repo, $nombre, $id) {
                 $c = cobro($repo, $id);

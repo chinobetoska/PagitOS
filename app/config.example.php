@@ -2,8 +2,13 @@
 // Copia como app/config.php en el servidor. config.php NO se sube a GitHub.
 // Deja UNA sola base con 'on' => true.
 return [
-    'mcp_token' => 'a8bfd447212aef3b946367170784c87c2f8ad91c178f541e39d3301948491e50', // aleatorio, minimo 32 caracteres
+    'mcp_token' => '',  // aleatorio, minimo 32 caracteres
     'simulado'  => true,
+    'pey' => [ // solo en config.php del servidor
+        'url'            => 'https://api.pey.mx',
+        'api_key'        => '',
+        'webhook_secret' => '', // lo muestra el portal al crear el webhook
+    ],
     // Acceso a la pantalla. Genera el hash: php -r "echo password_hash('TU_CLAVE', PASSWORD_DEFAULT);"
     'ui_password_hash' => '',
     'bases' => [

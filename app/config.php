@@ -1,0 +1,27 @@
+<?php
+// Sin secretos: todo sale del .env (ver .env.example).
+require_once __DIR__ . '/env.php';
+$env = leerEnv(getenv('PAGITOS_ENV') ?: dirname(__DIR__, 2) . '/.env');
+$v = fn(string $k, string $def = ''): string => $env[$k] ?? $def;
+$activa = $v('BASE', 'mysql'); // interruptor: mysql, supabase o sqlite
+
+$base = fn(string $nombre, string $p) => [
+    'on' => $activa === $nombre, 'dsn' => $v("{$p}_DSN"),
+    'user' => $v("{$p}_USER") ?: null, 'pass' => $v("{$p}_PASS") ?: null,
+];
+
+return [
+    'mcp_token'        => $v('MCP_TOKEN'),
+    'ui_password_hash' => $v('UI_PASSWORD_HASH'),
+    'simulado'         => strtolower($v('SIMULADO', 'true')) !== 'false', // solo "false" activa cobros reales
+    'pey' => [
+        'url'            => $v('PEY_URL', 'https://api.pey.mx'),
+        'api_key'        => $v('PEY_API_KEY'),
+        'webhook_secret' => $v('PEY_WEBHOOK_SECRET'),
+    ],
+    'bases' => [
+        'mysql'    => $base('mysql', 'DB'),
+        'supabase' => $base('supabase', 'SUPABASE'),
+        'sqlite'   => $base('sqlite', 'SQLITE'),
+    ],
+];

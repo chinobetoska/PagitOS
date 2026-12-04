@@ -3,6 +3,7 @@
 require __DIR__ . '/app/conexion/Conexion.php';
 require __DIR__ . '/app/datos/RepositorioSql.php';
 require __DIR__ . '/app/tools.php';
+require __DIR__ . '/app/pey/Pey.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -13,7 +14,7 @@ session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' 
 session_start();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
-header("Content-Security-Policy: default-src 'self'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'");
 $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
 
 function e($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
@@ -61,13 +62,14 @@ if ($dentro) {
                 ir('?cobro=' . (int)$c['cobro_id']);
             }
             if ($accion === 'confirmar' || $accion === 'simular') {
-                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => $n('cobro_id')]);
+                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => $n('cobro_id')], new Pey($cfg['pey'] ?? []));
                 ir('?cobro=' . $n('cobro_id'));
             }
             ir();
         }
         if (isset($_GET['cobro'])) {
             $cobro = cobro($repo, (int)$str($_GET, 'cobro'));
+            $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
         } else {
             $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
             $recientes = $repo->cobrosRecientes();

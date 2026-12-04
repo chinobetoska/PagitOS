@@ -26,7 +26,7 @@ class RepositorioSql implements Repositorio {
         return $v === false ? null : (int)$v;
     }
     public function pendiente(int $deudaId): int {
-        return (int)$this->q("SELECT COALESCE(SUM(monto_centavos),0) FROM cobros WHERE deuda_id = ? AND estado = 'pendiente'", [$deudaId])->fetchColumn();
+        return (int)$this->q("SELECT COALESCE(SUM(monto_centavos),0) FROM cobros WHERE deuda_id = ? AND estado = 'pendiente' AND (expira IS NULL OR expira > ?)", [$deudaId, time()])->fetchColumn();
     }
     public function crearCobro(int $deudaId, int $centavos): int {
         $this->q('INSERT INTO cobros (deuda_id, monto_centavos) VALUES (?,?)', [$deudaId, $centavos]);
@@ -42,6 +42,27 @@ class RepositorioSql implements Repositorio {
     }
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool {
         return $this->q('UPDATE cobros SET estado = ?, referencia = COALESCE(?, referencia) WHERE id = ? AND estado = ?', [$a, $referencia, $id, $de])->rowCount() === 1;
+    }
+    public function guardarQr(int $id, string $referencia, ?string $imagen): void {
+        $this->q('UPDATE cobros SET referencia = ?, qr_imagen = ? WHERE id = ?', [$referencia, $imagen, $id]);
+    }
+    public function imagenQr(int $id): ?string {
+        return $this->q('SELECT qr_imagen FROM cobros WHERE id = ?', [$id])->fetchColumn() ?: null;
+    }
+    public function cobroPorReferencia(string $referencia): ?array {
+        return $this->q('SELECT id AS cobro_id, deuda_id FROM cobros WHERE referencia = ?', [$referencia])->fetch() ?: null;
+    }
+    public function pagoRegistrado(string $transaccionId): bool {
+        return (bool)$this->q('SELECT 1 FROM pagos WHERE transaccion_id = ?', [$transaccionId])->fetchColumn();
+    }
+    public function crearPago(int $cobroId, string $transaccionId, int $centavos): void {
+        $this->q('INSERT INTO pagos (cobro_id, transaccion_id, monto_centavos) VALUES (?,?,?)', [$cobroId, $transaccionId, $centavos]);
+    }
+    public function marcarPagado(int $cobroId): void {
+        $this->q("UPDATE cobros SET estado = 'pagado' WHERE id = ?", [$cobroId]);
+    }
+    public function expirar(int $cobroId, ?int $momento): void {
+        $this->q('UPDATE cobros SET expira = ? WHERE id = ?', [$momento, $cobroId]);
     }
     public function abonar(int $deudaId, int $centavos): void {
         $this->q('UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?', [$centavos, $deudaId]);

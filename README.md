@@ -1,4 +1,4 @@
-# PagitOS - MCP (PHP, cobros SIMULADOS)
+# PagitOS - MCP (PHP, cobros CoDi con pey)
 
 ## Capas
 - `app/conexion/` a que base se conecta
@@ -7,19 +7,24 @@
 - `mcp.php`       protocolo MCP
 
 ## Cambiar de base
-En `app/config.php` pon `'on' => true` en UNA sola base. Cambiar el interruptor NO copia datos.
+En el `.env` cambia `BASE` (mysql, supabase o sqlite). Cambiar el interruptor NO copia datos.
 Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; MongoDB requeriria otro repositorio.
 
 ## Exportar datos
 `php app/migrar.php supabase mysql` (esquema creado y tablas vacias en destino).
 
 ## Pantalla web
-`index.php`: requiere `ui_password_hash` en `app/config.php`.
+`index.php`: requiere `UI_PASSWORD_HASH` en el `.env`.
 
 ## Despliegue (Hostinger)
-1. Conecta el repo por Git. 2. Crea `app/config.php` desde el ejemplo.
-3. Verifica que `/app/config.php` responda 403.
+1. Conecta el repo por Git.
+2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
+3. Importa `app/esquemas/mysql.sql` y despues `mysql-pey.sql`.
+4. Webhook en pey: `https://TU-DOMINIO/webhook.php`.
+5. Verifica que `/app/config.php` y `/.env.example` respondan 403.
+
 Cliente MCP: `https://TU-DOMINIO/mcp.php` con `Authorization: Bearer TU_TOKEN`.
+En modo real los cobros solo se confirman en la pantalla.
 
 ## Pendiente
-API de pey, webhook verificado y confirmacion en pantalla antes de cobros reales.
+Probar con un pago y un webhook reales de pey.

@@ -9,6 +9,13 @@ interface Repositorio {
     public function cobro(int $id): ?array;
     public function cobrosRecientes(): array;
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool;
+    public function guardarQr(int $id, string $referencia, ?string $imagen): void;
+    public function imagenQr(int $id): ?string;
+    public function cobroPorReferencia(string $referencia): ?array;
+    public function pagoRegistrado(string $transaccionId): bool;
+    public function crearPago(int $cobroId, string $transaccionId, int $centavos): void;
+    public function marcarPagado(int $cobroId): void;
+    public function expirar(int $cobroId, ?int $momento): void;
     public function abonar(int $deudaId, int $centavos): void;
     public function transaccion(callable $fn): mixed;
 }

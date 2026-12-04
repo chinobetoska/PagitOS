@@ -7,7 +7,7 @@ if (!$de || !$a || $de === $a) exit("Uso: php app/migrar.php origen destino\n");
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
 $origen = Conexion::abrir($cfg, $de);
 $destino = Conexion::abrir($cfg, $a);
-$tablas = ['deudas', 'cobros']; // en este orden por la llave foranea
+$tablas = ['deudas', 'cobros', 'pagos']; // en este orden por la llave foranea
 foreach ($tablas as $t) {
     if ($destino->query("SELECT COUNT(*) FROM $t")->fetchColumn() > 0) exit("El destino ya tiene datos en $t\n");
 }
