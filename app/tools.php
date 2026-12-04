@@ -1,6 +1,17 @@
 <?php
 class ErrorNegocio extends RuntimeException {}
 
+// Codigo de cobro para URLs y formularios: "id.firma". Sin la firma, cambiar el id no abre nada.
+function codigoCobro(int $id, string $llave): string {
+    if ($llave === '') throw new RuntimeException('Falta APP_KEY en el .env');
+    return $id . '.' . substr(hash_hmac('sha256', "cobro:$id", $llave), 0, 32);
+}
+function cobroDeCodigo(string $codigo, string $llave): int {
+    [$id, $firma] = array_pad(explode('.', $codigo, 2), 2, '');
+    if (!ctype_digit($id) || $firma === '' || !hash_equals(codigoCobro((int)$id, $llave), (int)$id . '.' . $firma)) throw new ErrorNegocio('Cobro no encontrado');
+    return (int)$id;
+}
+
 function texto(array $a, string $k, int $max): string {
     $v = isset($a[$k]) && is_string($a[$k]) ? trim($a[$k]) : '';
     if ($v === '' || strlen($v) > $max) throw new ErrorNegocio("Falta o es muy largo: $k");

@@ -46,6 +46,7 @@ if ($accion === 'entrar') {
 if ($accion === 'salir') { session_destroy(); ir(); }
 $dentro = !empty($_SESSION['dentro']);
 
+$llave = (string)($cfg['app_key'] ?? '');
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
 if ($dentro) {
     try {
@@ -59,24 +60,27 @@ if ($dentro) {
             }
             if ($accion === 'preparar') {
                 $c = ejecutar($repo, $sim, 'preparar_cobro', ['deuda_id' => $n('deuda_id'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
-                ir('?cobro=' . (int)$c['cobro_id']);
+                ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
             }
             if ($accion === 'confirmar' || $accion === 'simular') {
-                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => $n('cobro_id')], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? '')]));
-                ir('?cobro=' . $n('cobro_id'));
+                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => cobroDeCodigo($str($_POST, 'cobro_id'), $llave)], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? ''), 'app_key' => $llave]));
+                ir('?cobro=' . rawurlencode($str($_POST, 'cobro_id')));
             }
             ir();
         }
         if (isset($_GET['cobro'])) {
-            $cobro = cobro($repo, (int)$str($_GET, 'cobro'));
+            $cobro = cobro($repo, cobroDeCodigo($str($_GET, 'cobro'), $llave));
+            $cobro['codigo'] = codigoCobro((int)$cobro['cobro_id'], $llave);
             $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
         } else {
             $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
             $recientes = $repo->cobrosRecientes();
+            foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
+            unset($r);
         }
     } catch (ErrorNegocio $x) {
         $_SESSION['aviso'] = $x->getMessage();
-        ir($post && $str($_POST, 'cobro_id') ? '?cobro=' . (int)$str($_POST, 'cobro_id') : '');
+        ir($post && $str($_POST, 'cobro_id') !== '' && preg_match('/^\d+\.[0-9a-f]{32}$/', $str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
         $fatal = 'No se pudo conectar o consultar la base de datos.' . (!empty($cfg['debug']) ? ' [' . get_class($x) . ': ' . $x->getMessage() . ']' : '');

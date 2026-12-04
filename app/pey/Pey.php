@@ -34,7 +34,7 @@ class Pey {
     public function crearLink(int $centavos, int $cobroId): array {
         $appUrl = (string)($this->cfg['app_url'] ?? '');
         if (!str_starts_with($appUrl, 'https://')) throw new ErrorNegocio('Falta APP_URL con https:// en el .env');
-        $vuelta = rtrim($appUrl, '/') . '/index.php?cobro=' . $cobroId;
+        $vuelta = rtrim($appUrl, '/') . '/index.php?cobro=' . codigoCobro($cobroId, (string)($this->cfg['app_key'] ?? ''));
         $r = $this->llamar('/payment-link/create', [
             'amount' => round($centavos / 100, 2), 'successUrl' => $vuelta, 'backUrl' => $vuelta,
             'clientReferenceId' => (string)$cobroId, 'metadata' => ['cobroId' => (string)$cobroId],

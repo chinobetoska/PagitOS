@@ -26,7 +26,7 @@
     <p><span class="estado <?= e($cobro['estado']) ?>"><?= e($cobro['estado']) ?></span></p>
     <?php if ($cobro['estado'] === 'preparado'): ?>
       <p>Revisa cliente y monto antes de generar el cobro.</p>
-      <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['cobro_id']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
+      <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['codigo']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
     <?php elseif ($cobro['estado'] === 'pendiente'): ?>
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
       <?php elseif (!empty($imagen) && str_starts_with($imagen, 'qr:')): ?><img class="qrimg" data-qr="<?= e(substr($imagen, 3)) ?>" width="240" height="240" alt="QR CoDi"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
@@ -41,8 +41,8 @@
         <p><a href="https://wa.me/?text=<?= rawurlencode('Hola, te comparto tu link para pagar ' . pesos($cobro['monto_centavos']) . ': ' . $cobro['link_url']) ?>" target="_blank" rel="noopener">Enviar por WhatsApp</a></p>
         <p><small>El link se paga desde el navegador y pey suma una comisión que paga el cliente (en una prueba, $2.50 por $0.01). Dura 24 h.</small></p>
       <?php endif ?>
-      <?php if (!$sim): ?><p><a href="index.php?cobro=<?= (int)$cobro['cobro_id'] ?>">Actualizar estado</a></p><?php endif ?>
-      <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['cobro_id']]) ?><button>Simular pago</button></form><?php endif ?>
+      <?php if (!$sim): ?><p><a href="index.php?cobro=<?= e($cobro['codigo']) ?>">Actualizar estado</a></p><?php endif ?>
+      <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['codigo']]) ?><button>Simular pago</button></form><?php endif ?>
     <?php else: ?>
       <p>✅ Pago registrado. Saldo restante: <b><?= pesos($cobro['saldo_centavos']) ?></b></p>
     <?php endif ?>
@@ -70,7 +70,7 @@
   </section>
   <?php if ($recientes): ?><section><h2>Cobros recientes</h2>
   <?php foreach ($recientes as $c): ?>
-    <a class="linea item" href="index.php?cobro=<?= (int)$c['cobro_id'] ?>"><span><?= e($c['cliente']) ?><br><span class="estado <?= e($c['estado']) ?>"><?= e($c['estado']) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><span class="estado <?= e($c['estado']) ?>"><?= e($c['estado']) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
   <?php endforeach ?></section><?php endif ?>
 <?php endif ?>
 </main>
