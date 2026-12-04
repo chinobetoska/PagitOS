@@ -70,6 +70,18 @@ class RepositorioSql implements Repositorio {
     public function abonar(int $deudaId, int $centavos): void {
         $this->q('UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?', [$centavos, $deudaId]);
     }
+    public function resumenDeuda(int $id): ?array {
+        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.saldo_centavos,
+            (SELECT COUNT(*) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente') AS pendientes,
+            (SELECT COUNT(*) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagos,
+            (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagado_centavos
+            FROM deudas d WHERE d.id = ?", [$id])->fetch() ?: null;
+    }
+    public function borrarDeuda(int $id): void {
+        $this->q('DELETE FROM pagos WHERE cobro_id IN (SELECT id FROM cobros WHERE deuda_id = ?)', [$id]);
+        $this->q('DELETE FROM cobros WHERE deuda_id = ?', [$id]);
+        $this->q('DELETE FROM deudas WHERE id = ?', [$id]);
+    }
     public function transaccion(callable $fn): mixed {
         $this->db->beginTransaction();
         try {

@@ -18,5 +18,7 @@ interface Repositorio {
     public function marcarPagado(int $cobroId): void;
     public function expirar(int $cobroId, ?int $momento): void;
     public function abonar(int $deudaId, int $centavos): void;
+    public function resumenDeuda(int $id): ?array;
+    public function borrarDeuda(int $id): void;
     public function transaccion(callable $fn): mixed;
 }

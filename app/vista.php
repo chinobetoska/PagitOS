@@ -19,6 +19,26 @@
   </form></section>
 <?php elseif ($fatal): ?>
   <p class="aviso"><?= e($fatal) ?></p>
+<?php elseif ($borrar): ?>
+  <section class="centro">
+    <h2>¿Borrar esta deuda?</h2>
+    <p><b><?= e($borrar['cliente']) ?></b> · <?= e($borrar['concepto']) ?></p>
+    <div class="monto"><?= pesos($borrar['saldo_centavos']) ?></div>
+    <?php if ($borrar['pagos'] > 0): ?><p class="aviso">Tiene <?= (int)$borrar['pagos'] ?> pago(s) registrado(s) por <?= pesos($borrar['pagado_centavos']) ?>. Su registro también se borrará.</p><?php endif ?>
+    <?php if ($borrar['pendientes'] > 0): ?><p class="aviso">Tiene <?= (int)$borrar['pendientes'] ?> cobro(s) pendiente(s). Si el cliente paga ese QR o link después, el pago no se podrá abonar y habrá que reembolsarlo en pey.</p><?php endif ?>
+    <p>Esto no se puede deshacer.</p>
+    <form method="post"><?= campo('borrar_deuda', ['deuda_id' => $borrar['codigo']]) ?><button class="peligro">Sí, borrar</button></form>
+    <p><a href="index.php">No, volver</a></p>
+  </section>
+<?php elseif ($cancelar): ?>
+  <section class="centro">
+    <h2>¿Cancelar este cobro?</h2>
+    <p><?= e($cancelar['cliente']) ?> · <?= e($cancelar['concepto']) ?></p>
+    <div class="monto"><?= pesos($cancelar['monto_centavos']) ?></div>
+    <p>Se libera el saldo apartado. Si el cliente todavía paga el QR o el link, el pago sí se abonará.</p>
+    <form method="post"><?= campo('cancelar_cobro', ['cobro_id' => $cancelar['codigo']]) ?><button class="peligro">Sí, cancelar cobro</button></form>
+    <p><a href="index.php?cobro=<?= e($cancelar['codigo']) ?>">No, volver</a></p>
+  </section>
 <?php elseif ($cobro): ?>
   <section class="centro">
     <p><?= e($cobro['cliente']) ?> · <?= e($cobro['concepto']) ?></p>
@@ -46,6 +66,7 @@
     <?php else: ?>
       <p>✅ Pago registrado. Saldo restante: <b><?= pesos($cobro['saldo_centavos']) ?></b></p>
     <?php endif ?>
+    <?php if (in_array($cobro['estado'], ['preparado', 'pendiente'], true)): ?><p><a href="index.php?cancelar=<?= e($cobro['codigo']) ?>">Cancelar cobro</a></p><?php endif ?>
     <p><a href="index.php">← Volver</a></p>
   </section>
 <?php else: ?>
@@ -62,6 +83,7 @@
   <?php foreach ($deudas as $d): ?>
     <article>
       <div class="linea"><span><b><?= e($d['cliente']) ?></b><br><small><?= e($d['concepto']) ?></small></span><strong><?= pesos($d['saldo_centavos']) ?></strong></div>
+      <p class="borrar"><a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
       <form method="post" class="fila"><?= campo('preparar', ['deuda_id' => $d['deuda_id']]) ?>
         <input name="monto" inputmode="decimal" aria-label="Monto a cobrar" value="<?= e(number_format($d['saldo_centavos'] / 100, 2, '.', '')) ?>" required><button>Cobrar</button>
       </form>

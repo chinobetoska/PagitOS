@@ -1,16 +1,18 @@
 <?php
 class ErrorNegocio extends RuntimeException {}
 
-// Codigo de cobro para URLs y formularios: "id.firma". Sin la firma, cambiar el id no abre nada.
-function codigoCobro(int $id, string $llave): string {
+// Codigos para URLs y formularios: "id.firma". Sin la firma, cambiar el id no abre nada.
+function codigoDe(string $tipo, int $id, string $llave): string {
     if ($llave === '') throw new RuntimeException('Falta APP_KEY en el .env');
-    return $id . '.' . substr(hash_hmac('sha256', "cobro:$id", $llave), 0, 32);
+    return $id . '.' . substr(hash_hmac('sha256', "$tipo:$id", $llave), 0, 32);
 }
-function cobroDeCodigo(string $codigo, string $llave): int {
+function idDeCodigo(string $tipo, string $codigo, string $llave): int {
     [$id, $firma] = array_pad(explode('.', $codigo, 2), 2, '');
-    if (!ctype_digit($id) || $firma === '' || !hash_equals(codigoCobro((int)$id, $llave), (int)$id . '.' . $firma)) throw new ErrorNegocio('Cobro no encontrado');
+    if (!ctype_digit($id) || $firma === '' || !hash_equals(codigoDe($tipo, (int)$id, $llave), (int)$id . '.' . $firma)) throw new ErrorNegocio('No encontrado');
     return (int)$id;
 }
+function codigoCobro(int $id, string $llave): string { return codigoDe('cobro', $id, $llave); }
+function cobroDeCodigo(string $codigo, string $llave): int { return idDeCodigo('cobro', $codigo, $llave); }
 
 function texto(array $a, string $k, int $max): string {
     $v = isset($a[$k]) && is_string($a[$k]) ? trim($a[$k]) : '';
@@ -101,6 +103,20 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
         error_log('pey link: ' . $e->getMessage());
     }
     return cobro($repo, $id);
+}
+
+// Cancelar libera el saldo apartado. Si el cliente aun paga el QR o link, el pago se abona igual.
+function cancelarCobro(Repositorio $repo, int $id): void {
+    $c = cobro($repo, $id);
+    if (!in_array($c['estado'], ['preparado', 'pendiente'], true) || !$repo->cambiarEstado($id, $c['estado'], 'cancelado')) throw new ErrorNegocio('Este cobro ya no se puede cancelar');
+    $repo->expirar($id, null);
+}
+
+function borrarDeuda(Repositorio $repo, int $id): void {
+    $repo->transaccion(function () use ($repo, $id) {
+        if ($repo->saldo($id, true) === null) throw new ErrorNegocio('Deuda no encontrada');
+        $repo->borrarDeuda($id);
+    });
 }
 
 function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?Pey $pey = null): array {

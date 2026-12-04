@@ -29,3 +29,6 @@ small,.vacio{color:var(--gris)}
 button.sec{background:#fff;color:var(--tinta);border:2px solid var(--tinta);margin-top:10px}
 .enlace{word-break:break-all}
 .qrimg{image-rendering:pixelated;background:#fff;border-radius:8px}
+button.peligro{background:#b42318}
+.estado.cancelado{background:#e2e4ea}
+.borrar{margin:4px 0 10px;font-size:.85rem}.borrar a{color:#b42318}

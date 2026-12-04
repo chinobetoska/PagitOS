@@ -47,6 +47,7 @@ if ($accion === 'salir') { session_destroy(); ir(); }
 $dentro = !empty($_SESSION['dentro']);
 
 $llave = (string)($cfg['app_key'] ?? '');
+$borrar = null; $cancelar = null;
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
 if ($dentro) {
     try {
@@ -62,18 +63,37 @@ if ($dentro) {
                 $c = ejecutar($repo, $sim, 'preparar_cobro', ['deuda_id' => $n('deuda_id'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
                 ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
             }
+            if ($accion === 'borrar_deuda') {
+                borrarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave));
+                $_SESSION['aviso'] = 'Deuda borrada';
+                ir();
+            }
+            if ($accion === 'cancelar_cobro') {
+                cancelarCobro($repo, cobroDeCodigo($str($_POST, 'cobro_id'), $llave));
+                $_SESSION['aviso'] = 'Cobro cancelado';
+                ir('?cobro=' . rawurlencode($str($_POST, 'cobro_id')));
+            }
             if ($accion === 'confirmar' || $accion === 'simular') {
                 ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => cobroDeCodigo($str($_POST, 'cobro_id'), $llave)], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? ''), 'app_key' => $llave]));
                 ir('?cobro=' . rawurlencode($str($_POST, 'cobro_id')));
             }
             ir();
         }
-        if (isset($_GET['cobro'])) {
+        if (isset($_GET['borrar'])) {
+            $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
+        } elseif (isset($_GET['cancelar'])) {
+            $cancelar = cobro($repo, cobroDeCodigo($str($_GET, 'cancelar'), $llave));
+            if (!in_array($cancelar['estado'], ['preparado', 'pendiente'], true)) throw new ErrorNegocio('Este cobro ya no se puede cancelar');
+            $cancelar['codigo'] = codigoCobro((int)$cancelar['cobro_id'], $llave);
+        } elseif (isset($_GET['cobro'])) {
             $cobro = cobro($repo, cobroDeCodigo($str($_GET, 'cobro'), $llave));
             $cobro['codigo'] = codigoCobro((int)$cobro['cobro_id'], $llave);
             $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
         } else {
             $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
+            foreach ($deudas as &$d) $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);
+            unset($d);
             $recientes = $repo->cobrosRecientes();
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);
