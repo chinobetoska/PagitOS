@@ -29,6 +29,7 @@
       <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['cobro_id']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
     <?php elseif ($cobro['estado'] === 'pendiente'): ?>
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
+      <?php elseif (!empty($imagen) && str_starts_with($imagen, 'qr:')): ?><img class="qrimg" data-qr="<?= e(substr($imagen, 3)) ?>" width="240" height="240" alt="QR CoDi"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
       <?php elseif (!empty($imagen)): ?><img width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
       <?php else: ?><p>No llegó la imagen del QR.</p><?php endif ?>
       <?php if (!$sim && !empty($cobro['link_url'])): ?>
@@ -72,6 +73,8 @@
   <?php endforeach ?></section><?php endif ?>
 <?php endif ?>
 </main>
+<script src="assets/qrcode.js" defer></script>
+<script src="assets/qr.js" defer></script>
 <script src="assets/copiar.js" defer></script>
 </body>
 </html>

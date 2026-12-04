@@ -28,3 +28,4 @@ small,.vacio{color:var(--gris)}
 .aviso{background:#fff;border-left:4px solid var(--rosa);padding:12px;border-radius:8px}
 button.sec{background:#fff;color:var(--tinta);border:2px solid var(--tinta);margin-top:10px}
 .enlace{word-break:break-all}
+.qrimg{image-rendering:pixelated;background:#fff;border-radius:8px}

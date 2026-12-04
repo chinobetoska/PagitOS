@@ -80,7 +80,8 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
     try {
         $qr = $pey->crearQr((int)$c['monto_centavos'], $c['concepto'], $id, 600);
     } catch (Throwable $e) { liberarCobro($repo, $id); throw $e; }
-    $repo->guardarQr($id, $qr['id'], $qr['qrImage'] ?? null);
+    // qr_imagen guarda 'qr:' + el texto del QR (se dibuja en el navegador) o, en cobros viejos, la imagen base64
+    $repo->guardarQr($id, $qr['id'], isset($qr['qrString']) ? 'qr:' . $qr['qrString'] : ($qr['qrImage'] ?? null));
     try {
         $l = $pey->crearLink((int)$c['monto_centavos'], $id);
         $repo->guardarLink($id, $l['id'], $l['url']);
