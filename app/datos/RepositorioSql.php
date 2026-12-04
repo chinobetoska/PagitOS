@@ -47,13 +47,13 @@ class RepositorioSql implements Repositorio {
         $this->q('UPDATE cobros SET referencia = ?, qr_imagen = ? WHERE id = ?', [$referencia, $imagen, $id]);
     }
     public function guardarLink(int $id, string $referencia, string $url): void {
-        $this->q('UPDATE cobros SET referencia = ?, link_url = ? WHERE id = ?', [$referencia, $url, $id]);
+        $this->q('UPDATE cobros SET link_id = ?, link_url = ? WHERE id = ?', [$referencia, $url, $id]);
     }
     public function imagenQr(int $id): ?string {
         return $this->q('SELECT qr_imagen FROM cobros WHERE id = ?', [$id])->fetchColumn() ?: null;
     }
     public function cobroPorReferencia(string $referencia): ?array {
-        return $this->q('SELECT id AS cobro_id, deuda_id FROM cobros WHERE referencia = ?', [$referencia])->fetch() ?: null;
+        return $this->q('SELECT id AS cobro_id, deuda_id FROM cobros WHERE referencia = ? OR link_id = ?', [$referencia, $referencia])->fetch() ?: null;
     }
     public function pagoRegistrado(string $transaccionId): bool {
         return (bool)$this->q('SELECT 1 FROM pagos WHERE transaccion_id = ?', [$transaccionId])->fetchColumn();

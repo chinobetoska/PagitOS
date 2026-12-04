@@ -31,7 +31,8 @@ class Pey {
     }
 
     // Link de pago: el cliente puede pagarlo desde cualquier navegador (CoDi o tarjeta, segun pey)
-    public function crearLink(int $centavos, int $cobroId, string $appUrl): array {
+    public function crearLink(int $centavos, int $cobroId): array {
+        $appUrl = (string)($this->cfg['app_url'] ?? '');
         if (!str_starts_with($appUrl, 'https://')) throw new ErrorNegocio('Falta APP_URL con https:// en el .env');
         $vuelta = rtrim($appUrl, '/') . '/index.php?cobro=' . $cobroId;
         $r = $this->llamar('/payment-link/create', [

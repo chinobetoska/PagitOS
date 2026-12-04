@@ -61,13 +61,8 @@ if ($dentro) {
                 $c = ejecutar($repo, $sim, 'preparar_cobro', ['deuda_id' => $n('deuda_id'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
                 ir('?cobro=' . (int)$c['cobro_id']);
             }
-            if ($accion === 'confirmar_link') {
-                if ($sim) throw new ErrorNegocio('Los links de pago solo funcionan en modo real');
-                cobrarConLink($repo, new Pey($cfg['pey'] ?? []), $n('cobro_id'), (string)($cfg['app_url'] ?? ''));
-                ir('?cobro=' . $n('cobro_id'));
-            }
             if ($accion === 'confirmar' || $accion === 'simular') {
-                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => $n('cobro_id')], new Pey($cfg['pey'] ?? []));
+                ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => $n('cobro_id')], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? '')]));
                 ir('?cobro=' . $n('cobro_id'));
             }
             ir();

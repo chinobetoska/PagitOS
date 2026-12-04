@@ -26,18 +26,20 @@
     <p><span class="estado <?= e($cobro['estado']) ?>"><?= e($cobro['estado']) ?></span></p>
     <?php if ($cobro['estado'] === 'preparado'): ?>
       <p>Revisa cliente y monto antes de generar el cobro.</p>
-      <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['cobro_id']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Cobrar con QR CoDi' ?></button></form>
-      <?php if (!$sim): ?><form method="post"><?= campo('confirmar_link', ['cobro_id' => $cobro['cobro_id']]) ?><button class="sec">Generar link de pago (con comisión de pey)</button></form><?php endif ?>
+      <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['cobro_id']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
     <?php elseif ($cobro['estado'] === 'pendiente'): ?>
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
-      <?php elseif (!empty($cobro['link_url'])): ?>
-        <p>Comparte este link con tu cliente:</p>
-        <p class="enlace"><a href="<?= e($cobro['link_url']) ?>" target="_blank" rel="noopener"><?= e($cobro['link_url']) ?></a></p>
+      <?php elseif (!empty($imagen)): ?><img width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
+      <?php else: ?><p>No llegó la imagen del QR.</p><?php endif ?>
+      <?php if (!$sim && !empty($cobro['link_url'])): ?>
+        <hr>
+        <p><b>O comparte el link</b></p>
+        <p class="enlace"><?= e($cobro['link_url']) ?></p>
+        <button type="button" class="sec" data-copiar="<?= e($cobro['link_url']) ?>">Copiar link</button>
         <p><a href="https://wa.me/?text=<?= rawurlencode('Hola, te comparto tu link para pagar ' . pesos($cobro['monto_centavos']) . ': ' . $cobro['link_url']) ?>" target="_blank" rel="noopener">Enviar por WhatsApp</a></p>
-        <p><small>Se paga desde el navegador. pey suma una comisión que paga el cliente (en una prueba fueron $2.50 por un cobro de $0.01, incluso con CoDi). Para evitarla usa el QR CoDi.</small></p>
-        <p><a href="index.php?cobro=<?= (int)$cobro['cobro_id'] ?>">Actualizar estado</a></p>
-      <?php elseif (!empty($imagen)): ?><img width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p>Escanéalo desde tu banco (vence en 10 min).</p><p><a href="index.php?cobro=<?= (int)$cobro['cobro_id'] ?>">Actualizar estado</a></p>
-      <?php else: ?><p>No llegó la imagen del QR. Genera otro cobro cuando venza.</p><?php endif ?>
+        <p><small>El link se paga desde el navegador y pey suma una comisión que paga el cliente (en una prueba, $2.50 por $0.01). Dura 24 h.</small></p>
+      <?php endif ?>
+      <?php if (!$sim): ?><p><a href="index.php?cobro=<?= (int)$cobro['cobro_id'] ?>">Actualizar estado</a></p><?php endif ?>
       <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['cobro_id']]) ?><button>Simular pago</button></form><?php endif ?>
     <?php else: ?>
       <p>✅ Pago registrado. Saldo restante: <b><?= pesos($cobro['saldo_centavos']) ?></b></p>
@@ -70,5 +72,6 @@
   <?php endforeach ?></section><?php endif ?>
 <?php endif ?>
 </main>
+<script src="assets/copiar.js" defer></script>
 </body>
 </html>

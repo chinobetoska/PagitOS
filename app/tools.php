@@ -50,8 +50,10 @@ function registrarPago(Repositorio $repo, string $referencia, string $tx, int $c
     $repo->transaccion(function () use ($repo, $c, $tx, $centavos) {
         $repo->saldo((int)$c['deuda_id'], true); // bloquea la deuda
         if ($repo->pagoRegistrado($tx)) return;
-        $repo->crearPago((int)$c['cobro_id'], $tx, $centavos);
-        $repo->abonar((int)$c['deuda_id'], $centavos);
+        $saldo = $repo->saldo((int)$c['deuda_id']) ?? 0;
+        $repo->crearPago((int)$c['cobro_id'], $tx, $centavos); // queda registrado aunque sobre dinero
+        if ($centavos > $saldo) error_log("pey: pago $tx de $centavos supera el saldo $saldo (pagaron dos veces?)");
+        if ($saldo > 0) $repo->abonar((int)$c['deuda_id'], min($centavos, $saldo));
         $repo->marcarPagado((int)$c['cobro_id']);
     });
     return true;
@@ -72,23 +74,20 @@ function liberarCobro(Repositorio $repo, int $id): void {
     $repo->expirar($id, null);
 }
 
-// Cobro real con QR CoDi (vence en 10 min).
+// Cobro real: QR CoDi (obligatorio, vence en 10 min) y link de pago (si falla, se sigue solo con el QR).
 function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
     $c = apartarCobro($repo, $id, 600);
     try {
         $qr = $pey->crearQr((int)$c['monto_centavos'], $c['concepto'], $id, 600);
     } catch (Throwable $e) { liberarCobro($repo, $id); throw $e; }
     $repo->guardarQr($id, $qr['id'], $qr['qrImage'] ?? null);
-    return cobro($repo, $id);
-}
-
-// Cobro real con link de pago. El saldo queda apartado 24 h; si pagan despues, el abono igual se registra.
-function cobrarConLink(Repositorio $repo, Pey $pey, int $id, string $appUrl): array {
-    $c = apartarCobro($repo, $id, 86400);
     try {
-        $l = $pey->crearLink((int)$c['monto_centavos'], $id, $appUrl);
-    } catch (Throwable $e) { liberarCobro($repo, $id); throw $e; }
-    $repo->guardarLink($id, $l['id'], $l['url']);
+        $l = $pey->crearLink((int)$c['monto_centavos'], $id);
+        $repo->guardarLink($id, $l['id'], $l['url']);
+        $repo->expirar($id, time() + 86400); // el link dura mas que el QR: el saldo sigue apartado 24 h
+    } catch (Throwable $e) {
+        error_log('pey link: ' . $e->getMessage());
+    }
     return cobro($repo, $id);
 }
 
