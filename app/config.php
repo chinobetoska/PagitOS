@@ -12,6 +12,7 @@ $base = fn(string $nombre, string $p) => [
 
 return [
     'debug'            => strtolower($v('DEBUG')) === 'true', // muestra el error real en pantalla (solo con sesion iniciada)
+    'app_url'          => $v('APP_URL'), // https://tu-dominio, para el regreso desde el link de pago
     'mcp_token'        => $v('MCP_TOKEN'),
     'ui_password_hash' => $v('UI_PASSWORD_HASH'),
     'simulado'         => strtolower($v('SIMULADO', 'true')) !== 'false', // solo "false" activa cobros reales

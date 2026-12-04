@@ -10,6 +10,7 @@ interface Repositorio {
     public function cobrosRecientes(): array;
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool;
     public function guardarQr(int $id, string $referencia, ?string $imagen): void;
+    public function guardarLink(int $id, string $referencia, string $url): void;
     public function imagenQr(int $id): ?string;
     public function cobroPorReferencia(string $referencia): ?array;
     public function pagoRegistrado(string $transaccionId): bool;

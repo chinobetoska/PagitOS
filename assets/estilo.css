@@ -26,3 +26,5 @@ small,.vacio{color:var(--gris)}
 .estado.pagado{background:#c8f2d6}
 .qr{margin:12px auto 18px;width:200px;height:200px;border:3px dashed var(--tinta);border-radius:14px;display:flex;flex-direction:column;justify-content:center}
 .aviso{background:#fff;border-left:4px solid var(--rosa);padding:12px;border-radius:8px}
+button.sec{background:#fff;color:var(--tinta);border:2px solid var(--tinta);margin-top:10px}
+.enlace{word-break:break-all}

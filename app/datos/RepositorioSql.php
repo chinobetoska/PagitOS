@@ -33,7 +33,7 @@ class RepositorioSql implements Repositorio {
         return (int)$this->db->lastInsertId();
     }
     public function cobro(int $id): ?array {
-        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, d.cliente, d.concepto, d.saldo_centavos
+        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, c.link_url, d.cliente, d.concepto, d.saldo_centavos
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$id])->fetch() ?: null;
     }
     public function cobrosRecientes(): array {
@@ -45,6 +45,9 @@ class RepositorioSql implements Repositorio {
     }
     public function guardarQr(int $id, string $referencia, ?string $imagen): void {
         $this->q('UPDATE cobros SET referencia = ?, qr_imagen = ? WHERE id = ?', [$referencia, $imagen, $id]);
+    }
+    public function guardarLink(int $id, string $referencia, string $url): void {
+        $this->q('UPDATE cobros SET referencia = ?, link_url = ? WHERE id = ?', [$referencia, $url, $id]);
     }
     public function imagenQr(int $id): ?string {
         return $this->q('SELECT qr_imagen FROM cobros WHERE id = ?', [$id])->fetchColumn() ?: null;

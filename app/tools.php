@@ -57,24 +57,38 @@ function registrarPago(Repositorio $repo, string $referencia, string $tx, int $c
     return true;
 }
 
-// Cobro real: aparta el saldo, pide el QR a pey y lo guarda.
-function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
-    $segundos = 600;
+// Aparta el saldo del cobro (preparado -> pendiente) para que no se cobre dos veces.
+function apartarCobro(Repositorio $repo, int $id, int $segundos): array {
     $repo->transaccion(function () use ($repo, $id, $segundos) {
         $c = cobro($repo, $id);
         if ((int)$c['monto_centavos'] > disponible($repo, (int)$c['deuda_id'], true)) throw new ErrorNegocio('El monto supera el saldo disponible');
         if (!$repo->cambiarEstado($id, 'preparado', 'pendiente')) throw new ErrorNegocio('El cobro no esta en el estado correcto');
         $repo->expirar($id, time() + $segundos);
     });
-    $c = cobro($repo, $id);
+    return cobro($repo, $id);
+}
+function liberarCobro(Repositorio $repo, int $id): void {
+    $repo->cambiarEstado($id, 'pendiente', 'preparado');
+    $repo->expirar($id, null);
+}
+
+// Cobro real con QR CoDi (vence en 10 min).
+function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
+    $c = apartarCobro($repo, $id, 600);
     try {
-        $qr = $pey->crearQr((int)$c['monto_centavos'], $c['concepto'], $id, $segundos);
-    } catch (Throwable $e) {
-        $repo->cambiarEstado($id, 'pendiente', 'preparado');
-        $repo->expirar($id, null);
-        throw $e;
-    }
+        $qr = $pey->crearQr((int)$c['monto_centavos'], $c['concepto'], $id, 600);
+    } catch (Throwable $e) { liberarCobro($repo, $id); throw $e; }
     $repo->guardarQr($id, $qr['id'], $qr['qrImage'] ?? null);
+    return cobro($repo, $id);
+}
+
+// Cobro real con link de pago. El saldo queda apartado 24 h; si pagan despues, el abono igual se registra.
+function cobrarConLink(Repositorio $repo, Pey $pey, int $id, string $appUrl): array {
+    $c = apartarCobro($repo, $id, 86400);
+    try {
+        $l = $pey->crearLink((int)$c['monto_centavos'], $id, $appUrl);
+    } catch (Throwable $e) { liberarCobro($repo, $id); throw $e; }
+    $repo->guardarLink($id, $l['id'], $l['url']);
     return cobro($repo, $id);
 }
 
