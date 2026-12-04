@@ -105,6 +105,22 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
     return cobro($repo, $id);
 }
 
+// Estado que ve la persona. En la base un cobro sigue "pendiente" aunque venza.
+// Con QR y link a la vez, el QR dura 10 min y el link 24 h (expira guarda el vencimiento del link).
+// Devuelve [etiqueta, clase css, qr vigente, link vigente].
+function estadoVisible(array $c, ?int $ahora = null): array {
+    $ahora ??= time();
+    if ($c['estado'] !== 'pendiente' || empty($c['expira'])) return [$c['estado'], $c['estado'], true, !empty($c['link_url'])];
+    $exp = (int)$c['expira'];
+    $link = !empty($c['link_url']);
+    $qrVence = ($link && !empty($c['link_id'])) ? $exp - 86400 + 600 : $exp;
+    $qrVivo = $ahora <= $qrVence;
+    $linkVivo = $link && $ahora <= $exp;
+    if ($qrVivo) return ['pendiente', 'pendiente', true, $linkVivo];
+    if ($linkVivo) return ['QR vencido, link activo', 'pendiente', false, true];
+    return ['vencido', 'vencido', false, false];
+}
+
 // Cancelar libera el saldo apartado. Si el cliente aun paga el QR o link, el pago se abona igual.
 function cancelarCobro(Repositorio $repo, int $id): void {
     $c = cobro($repo, $id);

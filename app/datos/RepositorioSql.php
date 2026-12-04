@@ -33,11 +33,11 @@ class RepositorioSql implements Repositorio {
         return (int)$this->db->lastInsertId();
     }
     public function cobro(int $id): ?array {
-        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, c.link_url, d.cliente, d.concepto, d.saldo_centavos
+        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.referencia, c.link_url, c.link_id, c.expira, d.cliente, d.concepto, d.saldo_centavos
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$id])->fetch() ?: null;
     }
     public function cobrosRecientes(): array {
-        return $this->q('SELECT c.id AS cobro_id, c.monto_centavos, c.estado, d.cliente, d.concepto
+        return $this->q('SELECT c.id AS cobro_id, c.monto_centavos, c.estado, c.expira, c.link_url, c.link_id, d.cliente, d.concepto
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id ORDER BY c.id DESC LIMIT 10')->fetchAll();
     }
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool {

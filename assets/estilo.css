@@ -32,3 +32,4 @@ button.sec{background:#fff;color:var(--tinta);border:2px solid var(--tinta);marg
 button.peligro{background:#b42318}
 .estado.cancelado{background:#e2e4ea}
 .borrar{margin:4px 0 10px;font-size:.85rem}.borrar a{color:#b42318}
+.estado.vencido{background:#fde2e2}

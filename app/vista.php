@@ -43,17 +43,19 @@
   <section class="centro">
     <p><?= e($cobro['cliente']) ?> · <?= e($cobro['concepto']) ?></p>
     <div class="monto"><?= pesos($cobro['monto_centavos']) ?></div>
-    <p><span class="estado <?= e($cobro['estado']) ?>"><?= e($cobro['estado']) ?></span></p>
+    <?php [$etiqueta, $clase, $qrVivo, $linkVivo] = estadoVisible($cobro); ?>
+    <p><span class="estado <?= e($clase) ?>"><?= e($etiqueta) ?></span></p>
     <?php if ($cobro['estado'] === 'preparado'): ?>
       <p>Revisa cliente y monto antes de generar el cobro.</p>
       <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['codigo']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
     <?php elseif ($cobro['estado'] === 'pendiente'): ?>
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
+      <?php elseif (!$qrVivo): ?><p class="aviso">El QR venció.<?= $linkVivo ? ' El link sigue activo.' : ' Cancela este cobro y genera uno nuevo.' ?></p>
       <?php elseif (!empty($imagen) && str_starts_with($imagen, 'qr:')): ?><img class="qrimg" data-qr="<?= e(substr($imagen, 3)) ?>" width="240" height="240" alt="QR CoDi"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
         <button type="button" class="sec" data-compartir-qr data-texto="<?= e('Paga ' . pesos($cobro['monto_centavos']) . ' escaneando este QR con la app de tu banco (CoDi). Vence en 10 minutos.') ?>">Compartir QR por WhatsApp</button>
       <?php elseif (!empty($imagen)): ?><img width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
       <?php else: ?><p>No llegó la imagen del QR.</p><?php endif ?>
-      <?php if (!$sim && !empty($cobro['link_url'])): ?>
+      <?php if (!$sim && !empty($cobro['link_url']) && $linkVivo): ?>
         <hr>
         <p><b>O comparte el link</b></p>
         <p class="enlace"><?= e($cobro['link_url']) ?></p>
@@ -92,7 +94,7 @@
   </section>
   <?php if ($recientes): ?><section><h2>Cobros recientes</h2>
   <?php foreach ($recientes as $c): ?>
-    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><span class="estado <?= e($c['estado']) ?>"><?= e($c['estado']) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= e($et) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
   <?php endforeach ?></section><?php endif ?>
 <?php endif ?>
 </main>
