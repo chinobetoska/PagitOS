@@ -7,7 +7,10 @@ if (!$de || !$a || $de === $a) exit("Uso: php app/migrar.php origen destino\n");
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
 $origen = Conexion::abrir($cfg, $de);
 $destino = Conexion::abrir($cfg, $a);
-$tablas = ['deudas', 'cobros', 'pagos']; // en este orden por la llave foranea
+$tablas = ['negocios', 'deudas', 'cobros', 'pagos', 'tokens_mcp']; // en este orden por las llaves foraneas
+// El esquema crea un negocio 1 vacio; si es el unico, se reemplaza por el del origen
+$sobra = $destino->query("SELECT COUNT(*) FROM negocios WHERE correo = 'pendiente@pagitos.local'")->fetchColumn();
+if ($sobra && $destino->query('SELECT COUNT(*) FROM negocios')->fetchColumn() == 1) $destino->exec('DELETE FROM negocios');
 foreach ($tablas as $t) {
     if ($destino->query("SELECT COUNT(*) FROM $t")->fetchColumn() > 0) exit("El destino ya tiene datos en $t\n");
 }
