@@ -17,6 +17,7 @@ class Conexion {
         ]);
         if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
             $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            $db->exec("SET time_zone = '+00:00'"); // fechas en UTC; la pantalla las pasa a hora de Mexico
         }
         return $db;
     }

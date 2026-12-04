@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
-<header><b>🦎 PagitOS</b><?php if ($dentro): ?><form method="post"><?= campo('salir') ?><button class="liga">Salir</button></form><?php endif ?></header>
-<?php if ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
+<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio">· <?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form><?php endif ?></header>
+<?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
+<?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
 <main>
 <?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif ?>
 <?php if (!$dentro): ?>
@@ -17,6 +18,11 @@
     <label>Clave<input type="password" name="clave" required autocomplete="current-password"></label>
     <button>Entrar</button>
   </form></section>
+  <?php if (!empty($cfg['demo'])): ?><section class="centro">
+    <h2>¿Eres juez o quieres conocerlo?</h2>
+    <p>Entra a una tiendita de ejemplo con clientes y deudas ya cargados. Sin registro y sin dinero real.</p>
+    <form method="post"><?= campo('demo') ?><button class="sec">Probar demo</button></form>
+  </section><?php endif ?>
 <?php elseif ($fatal): ?>
   <p class="aviso"><?= e($fatal) ?></p>
 <?php elseif ($borrar): ?>
@@ -66,7 +72,15 @@
       <?php if (!$sim): ?><p><a href="index.php?cobro=<?= e($cobro['codigo']) ?>">Actualizar estado</a></p><?php endif ?>
       <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['codigo']]) ?><button>Simular pago</button></form><?php endif ?>
     <?php else: ?>
-      <p>✅ Pago registrado. Saldo restante: <b><?= pesos($cobro['saldo_centavos']) ?></b></p>
+      <p>✅ Pago registrado. <?= $cobro['saldo_centavos'] > 0 ? 'Saldo restante: <b>' . pesos($cobro['saldo_centavos']) . '</b>' : '<b>Deuda liquidada</b>' ?></p>
+      <?php if (!empty($cobro['recibo'])): ?>
+        <?php $msg = 'Hola ' . $cobro['cliente'] . ', recibimos tu pago de ' . pesos($cobro['monto_centavos']) . ' en ' . $negocio . '. '
+          . ($cobro['saldo_centavos'] > 0 ? 'Te queda un saldo de ' . pesos($cobro['saldo_centavos']) . '. ' : 'Tu cuenta quedó liquidada. ¡Gracias! ')
+          . 'Tu comprobante: ' . $cobro['recibo']; ?>
+        <p><a class="boton" href="<?= e(whatsapp($msg)) ?>" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a></p>
+        <button type="button" class="sec" data-copiar="<?= e($cobro['recibo']) ?>">Copiar link del comprobante</button>
+        <p><a href="<?= e($cobro['recibo']) ?>" target="_blank" rel="noopener">Ver comprobante</a></p>
+      <?php endif ?>
     <?php endif ?>
     <?php if (in_array($cobro['estado'], ['preparado', 'pendiente'], true)): ?><p><a href="index.php?cancelar=<?= e($cobro['codigo']) ?>">Cancelar cobro</a></p><?php endif ?>
     <p><a href="index.php">← Volver</a></p>
@@ -85,7 +99,7 @@
   <?php foreach ($deudas as $d): ?>
     <article>
       <div class="linea"><span><b><?= e($d['cliente']) ?></b><br><small><?= e($d['concepto']) ?></small></span><strong><?= pesos($d['saldo_centavos']) ?></strong></div>
-      <p class="borrar"><a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
+      <p class="borrar"><a class="wa" href="<?= e(whatsapp('Hola ' . $d['cliente'] . ', te recuerdo que tienes un saldo pendiente de ' . pesos($d['saldo_centavos']) . ' en ' . $negocio . ' (' . $d['concepto'] . '). Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.')) ?>" target="_blank" rel="noopener">Recordar por WhatsApp</a> · <a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
       <form method="post" class="fila"><?= campo('preparar', ['deuda_id' => $d['deuda_id']]) ?>
         <input name="monto" inputmode="decimal" aria-label="Monto a cobrar" value="<?= e(number_format($d['saldo_centavos'] / 100, 2, '.', '')) ?>" required><button>Cobrar</button>
       </form>

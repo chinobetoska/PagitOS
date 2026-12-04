@@ -169,7 +169,10 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
                     $listo = $repo->cambiarEstado($id, 'preparado', 'pendiente', "SIM-$id");
                 } else {
                     $listo = $repo->cambiarEstado($id, 'pendiente', 'pagado');
-                    if ($listo) $repo->abonar($d, $m);
+                    if ($listo) {
+                        $repo->abonar($d, $m);
+                        $repo->crearPago($id, "SIM-PAGO-$id", $m); // para que el comprobante tenga fecha y folio
+                    }
                 }
                 if (!$listo) throw new ErrorNegocio('El cobro no esta en el estado correcto');
             });

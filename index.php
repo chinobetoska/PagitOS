@@ -4,6 +4,8 @@ require __DIR__ . '/app/conexion/Conexion.php';
 require __DIR__ . '/app/datos/RepositorioSql.php';
 require __DIR__ . '/app/tools.php';
 require __DIR__ . '/app/pey/Pey.php';
+require __DIR__ . '/app/web.php';
+require __DIR__ . '/app/demo.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -17,8 +19,6 @@ header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'");
 $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
 
-function e($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
-function pesos($c): string { return '$' . number_format($c / 100, 2); }
 function centavos(string $v): int {
     if (!preg_match('/^(\d{1,6})(?:[.,](\d{1,2}))?$/', trim($v), $m)) throw new ErrorNegocio('Escribe un monto válido, por ejemplo 80 o 80.50');
     return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
@@ -39,19 +39,41 @@ $accion = $post ? $str($_POST, 'accion') : '';
 if ($accion === 'entrar') {
     if (!empty($cfg['ui_password_hash']) && password_verify($str($_POST, 'clave'), $cfg['ui_password_hash'])) {
         session_regenerate_id(true);
+        Demo::borrar($_SESSION['demo'] ?? null);
+        unset($_SESSION['demo']);
         $_SESSION['dentro'] = true;
     } else { sleep(2); $_SESSION['aviso'] = 'Clave incorrecta'; }
     ir();
 }
-if ($accion === 'salir') { session_destroy(); ir(); }
+// Demo para jueces: base propia con datos ficticios, siempre simulada
+if ($accion === 'demo' && !empty($cfg['demo'])) {
+    try {
+        $nuevo = Demo::crear();
+        session_regenerate_id(true);
+        Demo::borrar($_SESSION['demo'] ?? null);
+        $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'demo' => $nuevo,
+            'aviso' => 'Bienvenido al demo. Los datos son ficticios y solo los ves tú. Prueba: cobra a Mari, simula el pago y envía el comprobante.'];
+    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
+    catch (Throwable $x) { error_log('demo: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo abrir el demo'; }
+    ir();
+}
+if ($accion === 'salir') { Demo::borrar($_SESSION['demo'] ?? null); session_destroy(); ir(); }
+$demo = Demo::valido($_SESSION['demo'] ?? null) ? $_SESSION['demo'] : null;
 $dentro = !empty($_SESSION['dentro']);
+$negocio = $demo ? Demo::NEGOCIO : (string)($cfg['negocio'] ?? 'Mi negocio');
+if ($demo) $sim = true; // el demo jamas cobra de verdad
 
 $llave = (string)($cfg['app_key'] ?? '');
 $borrar = null; $cancelar = null;
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
 if ($dentro) {
     try {
-        $repo = new RepositorioSql(Conexion::abrir($cfg));
+        if ($demo) {
+            $repo = Demo::abrir($demo);
+            if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
+        } else {
+            $repo = new RepositorioSql(Conexion::abrir($cfg));
+        }
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
             if ($accion === 'registrar') {
@@ -90,6 +112,7 @@ if ($dentro) {
             $cobro = cobro($repo, cobroDeCodigo($str($_GET, 'cobro'), $llave));
             $cobro['codigo'] = codigoCobro((int)$cobro['cobro_id'], $llave);
             $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
+            if ($cobro['estado'] === 'pagado') $cobro['recibo'] = urlRecibo($cfg, (int)$cobro['cobro_id'], $demo);
         } else {
             $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
             foreach ($deudas as &$d) $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);

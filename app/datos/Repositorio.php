@@ -19,6 +19,7 @@ interface Repositorio {
     public function expirar(int $cobroId, ?int $momento): void;
     public function abonar(int $deudaId, int $centavos): void;
     public function resumenDeuda(int $id): ?array;
+    public function recibo(int $cobroId): ?array; // comprobante publico (busca sin negocio: llega con codigo firmado)
     public function borrarDeuda(int $id): void;
     public function transaccion(callable $fn): mixed;
 }

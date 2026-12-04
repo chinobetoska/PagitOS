@@ -16,6 +16,8 @@ return [
     'app_url'          => $v('APP_URL'), // https://tu-dominio, para el regreso desde el link de pago
     'mcp_token'        => $v('MCP_TOKEN'),
     'ui_password_hash' => $v('UI_PASSWORD_HASH'),
+    'negocio'          => $v('NEGOCIO_NOMBRE', 'Mi negocio'), // aparece en comprobantes y mensajes
+    'demo'             => strtolower($v('DEMO', 'true')) !== 'false', // boton "Probar demo" para jueces
     'simulado'         => strtolower($v('SIMULADO', 'true')) !== 'false', // solo "false" activa cobros reales
     'pey' => [
         'url'            => $v('PEY_URL', 'https://api.pey.mx'),

@@ -77,6 +77,13 @@ class RepositorioSql implements Repositorio {
             (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagado_centavos
             FROM deudas d WHERE d.id = ?", [$id])->fetch() ?: null;
     }
+    public function recibo(int $cobroId): ?array {
+        return $this->q('SELECT c.id AS cobro_id, c.estado, c.monto_centavos, d.cliente, d.concepto, d.saldo_centavos,
+            (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_centavos,
+            (SELECT MAX(p.creado) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_en,
+            (SELECT MAX(p.transaccion_id) FROM pagos p WHERE p.cobro_id = c.id) AS transaccion
+            FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$cobroId])->fetch() ?: null;
+    }
     public function borrarDeuda(int $id): void {
         $this->q('DELETE FROM pagos WHERE cobro_id IN (SELECT id FROM cobros WHERE deuda_id = ?)', [$id]);
         $this->q('DELETE FROM cobros WHERE deuda_id = ?', [$id]);
