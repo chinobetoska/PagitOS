@@ -40,3 +40,13 @@ En modo real los cobros solo se confirman en la pantalla.
 
 ## Pendiente
 Probar con un pago y un webhook reales de pey.
+
+## Conectar desde claude.ai o la app del celular (OAuth)
+1. En el `.env` define `APP_KEY` (32+ caracteres al azar) y `APP_URL` con tu dominio https.
+2. En claude.ai (navegador) → Configuración → Conectores → Agregar conector personalizado: URL `https://TU-DOMINIO/mcp.php`.
+3. Claude abre una pantalla de PagitOS: entra con tu clave de la pantalla (`UI_PASSWORD_HASH`) y pulsa Permitir.
+4. El conector aparece tambien en la app del celular.
+
+Sin base de datos: codigos y tokens van firmados con `APP_KEY` (acceso 1 h, renovacion 60 dias). Solo se aceptan redirecciones a claude.ai / claude.com (`OAUTH_REDIRECT_HOSTS`).
+Revocar todas las conexiones: cambia `APP_KEY` o pon `OAUTH_MIN_IAT` con la hora actual (segundos Unix).
+El `MCP_TOKEN` fijo sigue funcionando para clientes que permiten encabezados (Claude Code, curl).

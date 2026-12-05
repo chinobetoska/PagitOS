@@ -2,6 +2,9 @@ Options -Indexes
 RewriteEngine On
 RewriteCond %{HTTP:Authorization} .
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+# OAuth para conectar Claude (celular y web)
+RewriteRule ^\.well-known/(oauth-protected-resource|oauth-authorization-server|openid-configuration)(/.*)?$ oauth.php [L]
+RewriteRule ^oauth/(authorize|token|register)/?$ oauth.php [L,QSA]
 RewriteRule ^(app|\.git)(/|$) - [F,L]
 <FilesMatch "\.(md|sql|log)$|^\.">
   Require all denied

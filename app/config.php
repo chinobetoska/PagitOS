@@ -15,6 +15,8 @@ return [
     'app_key'          => $v('APP_KEY') ?: $v('UI_PASSWORD_HASH'), // firma los codigos de cobro; mejor definir APP_KEY
     'app_url'          => $v('APP_URL'), // https://tu-dominio, para el regreso desde el link de pago
     'mcp_token'        => $v('MCP_TOKEN'),
+    'oauth_min_iat'    => (int)$v('OAUTH_MIN_IAT', '0'), // revoca todos los tokens OAuth emitidos antes de esta hora (segundos Unix)
+    'oauth_redirect_hosts' => array_values(array_filter(array_map('trim', explode(',', strtolower($v('OAUTH_REDIRECT_HOSTS', 'claude.ai,claude.com,www.claude.ai')))))),
     'ui_password_hash' => $v('UI_PASSWORD_HASH'),
     'negocio'          => $v('NEGOCIO_NOMBRE', 'Mi negocio'), // aparece en comprobantes y mensajes
     'demo'             => strtolower($v('DEMO', 'true')) !== 'false', // boton "Probar demo" para jueces

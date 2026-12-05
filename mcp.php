@@ -3,6 +3,8 @@
 require __DIR__ . '/app/conexion/Conexion.php';
 require __DIR__ . '/app/datos/RepositorioSql.php';
 require __DIR__ . '/app/tools.php';
+require __DIR__ . '/app/web.php';
+require __DIR__ . '/app/oauth.php';
 
 function salir(int $http, ?array $body = null): void {
     http_response_code($http);
@@ -22,7 +24,15 @@ if (!is_file($ruta)) falla(null, -32603, 'Falta config.php', 500);
 $cfg = require $ruta;
 
 $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-if (strlen($cfg['mcp_token']) < 32 || !hash_equals('Bearer ' . $cfg['mcp_token'], $auth)) falla(null, -32001, 'No autorizado', 401);
+// Acceso: token fijo del .env (Claude Code, curl) o token OAuth (claude.ai y la app del celular).
+$autorizado = strlen($cfg['mcp_token']) >= 32 && hash_equals('Bearer ' . $cfg['mcp_token'], $auth);
+if (!$autorizado && preg_match('/^Bearer (\S+)$/', $auth, $mt)) {
+    try { $autorizado = oauthVerificar($cfg, 'acc', $mt[1]) !== null; } catch (Throwable) { $autorizado = false; }
+}
+if (!$autorizado) {
+    header('WWW-Authenticate: Bearer resource_metadata="' . urlBase($cfg) . '/.well-known/oauth-protected-resource"');
+    falla(null, -32001, 'No autorizado', 401);
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { header('Allow: POST'); salir(405); }
 
 $m = json_decode(file_get_contents('php://input'), true);
