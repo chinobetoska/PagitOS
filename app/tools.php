@@ -87,13 +87,15 @@ function disponible(Repositorio $repo, int $deuda, bool $bloquear = false): int 
 function registrarPago(Repositorio $repo, string $referencia, string $tx, int $centavos): bool {
     $ref = $repo->cobroPorReferencia($referencia);
     if (!$ref) return false;
-    $repo->transaccion(function () use ($repo, $ref, $tx, $centavos) {
+    $repo->transaccion(function () use ($repo, $ref, $referencia, $tx, $centavos) {
         $d = (int)$ref['deuda_id'];
         $saldo = $repo->saldo($d, true) ?? 0;
         $c = cobro($repo, (int)$ref['cobro_id'], true);
         if ($repo->pagoRegistrado($tx)) return; // webhook repetido
-        // Tarde: el cobro ya se habia dado por vencido o cancelado. El dinero llego, asi que se abona igual.
-        $tardio = in_array($c['estado'], ['expirado', 'cancelado'], true) || ($c['expira'] !== null && (int)$c['expira'] < time());
+        // Tarde: el cobro ya se habia dado por vencido o cancelado, o se pago despues de que vencio el canal usado.
+        // Un pago por QR se compara con los 10 min del QR aunque el link de 24 h siga vivo. El dinero llego: se abona igual.
+        $vence = $c['referencia'] === $referencia ? qrVence($c) : ($c['expira'] !== null ? (int)$c['expira'] : null);
+        $tardio = in_array($c['estado'], ['expirado', 'cancelado'], true) || ($vence !== null && $vence < time());
         $repo->crearPago((int)$c['cobro_id'], $tx, $centavos); // queda registrado completo aunque sobre dinero
         if ($centavos > $saldo) error_log("pey: ANOMALIA pago $tx de $centavos supera el saldo $saldo del cobro {$c['cobro_id']}; excedente " . ($centavos - $saldo) . ' sin abonar');
         if ($saldo > 0) $repo->abonar($d, min($centavos, $saldo)); // el saldo nunca queda negativo
@@ -103,33 +105,79 @@ function registrarPago(Repositorio $repo, string $referencia, string $tx, int $c
 }
 
 // Cobro real: QR CoDi (obligatorio, vence en 10 min) y link de pago (si falla, se sigue solo con el QR).
-// Todo ocurre en una transaccion: si pey falla, el ROLLBACK deja el cobro en 'preparado' sin saldo apartado.
+// Las llamadas a pey (hasta 20 s cada una) van FUERA de toda transaccion: SQLite bloquea todas las escrituras
+// mientras una transaccion esta abierta, y en MySQL/PostgreSQL se retendrian los candados de deuda y cobro.
+//   1. Reserva corta: el cobro pasa a 'pendiente' SIN referencia y aparta el saldo 10 min. Si el proceso muere
+//      a medio camino, la reserva vence sola y liberarCobrosExpirados() devuelve el saldo.
+//   2. pey crea el QR (Idempotency-Key: un reintento devuelve el mismo QR). Si falla, se deshace la reserva.
+//   3. Transaccion corta: se guarda la referencia y el vencimiento real del QR.
+//   4. Link de pago (opcional) y otra transaccion corta para guardarlo.
+const SEGUNDOS_QR = 600;
+const SEGUNDOS_LINK = 86400;
 function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
     $d = (int)cobro($repo, $id)['deuda_id'];
-    $repo->transaccion(function () use ($repo, $pey, $id, $d) {
-        $repo->saldo($d, true) ?? throw new ErrorNegocio('Deuda no encontrada'); // 1. bloquea deuda y luego cobro
+    $c = $repo->transaccion(function () use ($repo, $id, $d) {
+        $repo->saldo($d, true) ?? throw new ErrorNegocio('Deuda no encontrada'); // bloquea deuda y luego cobro
         liberarCobrosExpirados($repo, $d);
         $c = cobro($repo, $id, true);
-        if (cobroVigente($c)) return; // 2. doble clic o reintento: ya tiene QR vivo, no se llama a pey
+        if (cobroVigente($c)) return null; // doble clic o reintento: ya tiene QR vivo, no se llama a pey
+        if ($c['estado'] === 'pendiente') throw new ErrorNegocio('El cobro se está generando, espera unos segundos');
         if ($c['estado'] === 'expirado') throw new ErrorNegocio('Este cobro expiró. Prepara uno nuevo');
         if ($c['estado'] !== 'preparado') throw new ErrorNegocio('El cobro no esta en el estado correcto');
-        $m = (int)$c['monto_centavos'];
-        if ($m > disponible($repo, $d)) throw new ErrorNegocio('El monto supera el saldo disponible'); // 3
-        $llave = $c['idempotency_key'] ?: null; // cobros anteriores a la migracion no tienen
-        $qr = $pey->crearQr($m, $c['concepto'], $id, 600, $llave); // 4. si falla lanza excepcion -> ROLLBACK
+        if ((int)$c['monto_centavos'] > disponible($repo, $d)) throw new ErrorNegocio('El monto supera el saldo disponible');
         if (!$repo->cambiarEstado($id, 'preparado', 'pendiente')) throw new ErrorNegocio('El cobro no esta en el estado correcto');
-        // qr_imagen guarda 'qr:' + el texto del QR (se dibuja en el navegador) o, en cobros viejos, la imagen base64
-        $repo->guardarQr($id, $qr['id'], isset($qr['qrString']) ? 'qr:' . $qr['qrString'] : ($qr['qrImage'] ?? null));
-        $repo->expirar($id, time() + 600); // solo QR: el saldo queda apartado 10 min
-        try {
-            $l = $pey->crearLink($m, $id, $llave);
-            $repo->guardarLink($id, $l['id'], $l['url']);
-            $repo->expirar($id, time() + 86400); // el link dura mas que el QR: el saldo sigue apartado 24 h
-        } catch (Throwable $e) {
-            error_log('pey link: ' . $e->getMessage());
-        }
+        $repo->expirar($id, time() + SEGUNDOS_QR); // reserva: aparta el saldo y se libera sola si nada mas pasa
+        return $c;
     });
+    if ($c === null) return cobro($repo, $id);
+    $m = (int)$c['monto_centavos'];
+    $llave = $c['idempotency_key'] ?: null; // cobros anteriores a la migracion no tienen
+
+    try {
+        $qr = $pey->crearQr($m, $c['concepto'], $id, SEGUNDOS_QR, $llave);
+    } catch (Throwable $e) {
+        // Sin QR no hay nada que pagar: el cobro vuelve a 'preparado' y el saldo se libera
+        $repo->transaccion(function () use ($repo, $id, $d) {
+            $repo->saldo($d, true);
+            $c = cobro($repo, $id, true);
+            if ($c['estado'] === 'pendiente' && empty($c['referencia']) && $repo->cambiarEstado($id, 'pendiente', 'preparado')) $repo->expirar($id, null);
+        });
+        throw $e;
+    }
+
+    $qrVence = $repo->transaccion(function () use ($repo, $id, $d, $qr) {
+        $repo->saldo($d, true);
+        $c = cobro($repo, $id, true);
+        // qr_imagen guarda 'qr:' + el texto del QR (se dibuja en el navegador) o, en cobros viejos, la imagen base64.
+        // La referencia se guarda aunque lo hayan cancelado mientras pey respondia: si el cliente paga, el webhook lo encuentra.
+        $repo->guardarQr($id, $qr['id'], isset($qr['qrString']) ? 'qr:' . $qr['qrString'] : ($qr['qrImage'] ?? null));
+        if ($c['estado'] !== 'pendiente') return null;
+        $vence = time() + SEGUNDOS_QR;
+        $repo->expirar($id, $vence);
+        return $vence;
+    });
+    if ($qrVence === null) return cobro($repo, $id); // cancelado mientras se generaba: no se crea link
+
+    try {
+        $l = $pey->crearLink($m, $id, $llave);
+        $repo->transaccion(function () use ($repo, $id, $d, $l, $qrVence) {
+            $repo->saldo($d, true);
+            $c = cobro($repo, $id, true);
+            $repo->guardarLink($id, $l['id'], $l['url']);
+            // expira = vencimiento del link, calculado desde el del QR para que qrVence() lo recupere exacto
+            if ($c['estado'] === 'pendiente') $repo->expirar($id, $qrVence - SEGUNDOS_QR + SEGUNDOS_LINK);
+        });
+    } catch (Throwable $e) {
+        error_log('pey link: ' . $e->getMessage());
+    }
     return cobro($repo, $id);
+}
+
+// Vencimiento del QR. Con link, expira guarda el del link (24 h) y el del QR se deduce de el.
+function qrVence(array $c): ?int {
+    if ($c['expira'] === null || $c['expira'] === '') return null;
+    $exp = (int)$c['expira'];
+    return (!empty($c['link_url']) && !empty($c['link_id'])) ? $exp - SEGUNDOS_LINK + SEGUNDOS_QR : $exp;
 }
 
 // Estado que ve la persona. En la base un cobro sigue "pendiente" aunque venza.
@@ -141,8 +189,7 @@ function estadoVisible(array $c, ?int $ahora = null): array {
     if ($c['estado'] !== 'pendiente' || empty($c['expira'])) return [$c['estado'], $c['estado'], true, !empty($c['link_url'])];
     $exp = (int)$c['expira'];
     $link = !empty($c['link_url']);
-    $qrVence = ($link && !empty($c['link_id'])) ? $exp - 86400 + 600 : $exp;
-    $qrVivo = $ahora <= $qrVence;
+    $qrVivo = $ahora <= qrVence($c);
     $linkVivo = $link && $ahora <= $exp;
     if ($qrVivo) return ['pendiente', 'pendiente', true, $linkVivo];
     if ($linkVivo) return ['QR vencido, link activo', 'pendiente', false, true];

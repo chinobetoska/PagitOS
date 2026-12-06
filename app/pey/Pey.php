@@ -8,7 +8,7 @@ class Pey {
         if (empty($this->cfg['api_key'])) throw new RuntimeException('Falta PEY_API_KEY en el .env');
         $h = curl_init(rtrim($this->cfg['url'] ?? 'https://api.pey.mx', '/') . $ruta);
         curl_setopt_array($h, [
-            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
+            CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
             CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $this->cfg['api_key'], 'Content-Type: application/json'],
                 $llave !== null ? ["Idempotency-Key: $llave"] : []),
             CURLOPT_POSTFIELDS => json_encode($cuerpo, JSON_UNESCAPED_UNICODE),
@@ -28,7 +28,8 @@ class Pey {
         return $this->llamar('/codi/qr', [
             'amount' => round($centavos / 100, 2), 'concept' => $c[0] ?? 'Cobro',
             'expiration' => $segundos, 'numRef' => (string)($cobroId % 10000000),
-            'generateImage' => false, // el QR se dibuja en el navegador con qrString 'metadata' => ['cobroId' => (string)$cobroId],
+            'generateImage' => false, // el QR se dibuja en el navegador con qrString
+            'metadata' => ['cobroId' => (string)$cobroId], // se habia quedado dentro del comentario de arriba (commit 04e68d0)
         ], $llave !== null ? "$llave-qr" : null);
     }
 

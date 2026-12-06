@@ -85,7 +85,8 @@ class RepositorioSql implements Repositorio {
     }
     // tardio no se borra: un segundo pago a tiempo no oculta que antes llego uno tarde
     public function marcarPagado(int $cobroId, bool $tardio = false): void {
-        $this->q("UPDATE cobros SET estado = 'pagado', pago_tardio = CASE WHEN ? = 1 THEN 1 ELSE pago_tardio END WHERE id = ?", [(int)$tardio, $cobroId]);
+        // Sin parametro para tardio: en SQLite "? = 1" compara el texto '1' con el entero 1 y siempre era falso
+        $this->q("UPDATE cobros SET estado = 'pagado'" . ($tardio ? ', pago_tardio = 1' : '') . ' WHERE id = ?', [$cobroId]);
     }
     // Vencimiento perezoso: expira guarda el ultimo vencimiento (link 24 h o QR 10 min) y se conserva como registro.
     public function expirarVencidos(int $ahora, ?int $deudaId = null): int {
