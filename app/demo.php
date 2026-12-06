@@ -30,7 +30,7 @@ class Demo {
         if (self::limpiar() >= self::MAXIMO) throw new ErrorNegocio('El demo está muy solicitado, intenta en unos minutos');
         $id = bin2hex(random_bytes(8));
         $db = self::pdo(self::ruta($id));
-        foreach (['sqlite', 'sqlite-pey', 'sqlite-link', 'sqlite-link-id'] as $e) {
+        foreach (['sqlite', 'sqlite-pey', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia'] as $e) {
             $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
         }
         self::sembrar(new RepositorioSql($db), $db);

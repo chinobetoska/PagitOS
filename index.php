@@ -24,6 +24,13 @@ function centavos(string $v): int {
     return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
 }
 function ir(string $a = ''): void { header("Location: index.php$a", true, 303); exit; }
+function json(int $http, array $b): void {
+    http_response_code($http);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+function esCodigo(string $v): bool { return preg_match('/^\d+\.[0-9a-f]{32}$/', $v) === 1; }
 function campo(string $accion, array $extra = []): string {
     $h = '<input type="hidden" name="csrf" value="' . e($_SESSION['csrf']) . '"><input type="hidden" name="accion" value="' . e($accion) . '">';
     foreach ($extra as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
@@ -35,6 +42,14 @@ $post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $str = fn(array $src, string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
 if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; ir(); }
 $accion = $post ? $str($_POST, 'accion') : '';
+$api = !$post && isset($_GET['estado']); // polling del QR activo: responde JSON, nunca redirige
+if ($api && empty($_SESSION['dentro'])) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
+// Deep link del asistente sin sesion: se guarda para abrirlo justo despues de entrar
+if (!$post && empty($_SESSION['dentro']) && esCodigo($str($_GET, 'aprobar'))) {
+    $_SESSION['aprobar'] = $str($_GET, 'aprobar');
+    $_SESSION['aviso'] = 'Inicia sesión para revisar y confirmar el cobro que preparó el asistente.';
+    ir();
+}
 
 if ($accion === 'entrar') {
     if (!empty($cfg['ui_password_hash']) && password_verify($str($_POST, 'clave'), $cfg['ui_password_hash'])) {
@@ -42,6 +57,9 @@ if ($accion === 'entrar') {
         Demo::borrar($_SESSION['demo'] ?? null);
         unset($_SESSION['demo']);
         $_SESSION['dentro'] = true;
+        $pendiente = $_SESSION['aprobar'] ?? null;
+        unset($_SESSION['aprobar']);
+        if (is_string($pendiente) && esCodigo($pendiente)) ir('?aprobar=' . $pendiente);
     } else { sleep(2); $_SESSION['aviso'] = 'Clave incorrecta'; }
     ir();
 }
@@ -70,9 +88,27 @@ if ($dentro) {
     try {
         if ($demo) {
             $repo = Demo::abrir($demo);
-            if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
+            if (!$repo) {
+                if ($api) json(401, ['ok' => false, 'error' => 'Tu demo expiró, abre uno nuevo']);
+                session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir();
+            }
         } else {
             $repo = new RepositorioSql(Conexion::abrir($cfg));
+        }
+        liberarCobrosExpirados($repo); // listas, detalle y acciones ven los saldos ya liberados
+        if ($api) {
+            $c = cobro($repo, cobroDeCodigo($str($_GET, 'estado'), $llave));
+            json(200, estadoCobroJson($cfg, $c, $demo, $negocio));
+        }
+        // Deep link del asistente (MCP): solo cobros de la base real. El demo nunca abre estos enlaces.
+        if (!$post && isset($_GET['aprobar'])) {
+            if ($demo) { $_SESSION['aviso'] = 'Ese enlace es de tu negocio real. Sal del demo e inicia sesión para confirmarlo.'; ir(); }
+            $c = cobro($repo, idDeCodigo('aprobar', $str($_GET, 'aprobar'), $llave));
+            [$etiqueta] = estadoVisible($c);
+            $_SESSION['aviso'] = $c['estado'] === 'preparado'
+                ? 'Cobro preparado por el asistente. Revisa cliente y monto y confírmalo.'
+                : 'Este cobro ya no está por confirmar. Estado actual: ' . $etiqueta . '.';
+            ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
         }
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
@@ -122,10 +158,12 @@ if ($dentro) {
             unset($r);
         }
     } catch (ErrorNegocio $x) {
+        if ($api) json(404, ['ok' => false, 'error' => $x->getMessage()]);
         $_SESSION['aviso'] = $x->getMessage();
-        ir($post && $str($_POST, 'cobro_id') !== '' && preg_match('/^\d+\.[0-9a-f]{32}$/', $str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
+        ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
+        if ($api) json(500, ['ok' => false, 'error' => 'No se pudo consultar el cobro']);
         $fatal = 'No se pudo conectar o consultar la base de datos.' . (!empty($cfg['debug']) ? ' [' . get_class($x) . ': ' . $x->getMessage() . ']' : '');
     }
 }

@@ -46,21 +46,25 @@
     <p><a href="index.php?cobro=<?= e($cancelar['codigo']) ?>">No, volver</a></p>
   </section>
 <?php elseif ($cobro): ?>
-  <section class="centro">
+  <?php [$etiqueta, $clase, $qrVivo, $linkVivo] = estadoVisible($cobro);
+    $reintentable = in_array($cobro['estado'], ['pendiente', 'expirado', 'cancelado'], true) && $cobro['saldo_centavos'] > 0; ?>
+  <section class="centro"<?= $cobro['estado'] === 'pendiente' ? ' data-vigilar="' . e($cobro['codigo']) . '"' : '' ?>>
     <p><?= e($cobro['cliente']) ?> · <?= e($cobro['concepto']) ?></p>
     <div class="monto"><?= pesos($cobro['monto_centavos']) ?></div>
-    <?php [$etiqueta, $clase, $qrVivo, $linkVivo] = estadoVisible($cobro); ?>
-    <p><span class="estado <?= e($clase) ?>"><?= e($etiqueta) ?></span></p>
+    <p><span class="estado <?= e($clase) ?>" data-estado-etiqueta><?= e($etiqueta) ?></span> <small data-cuenta></small></p>
     <?php if ($cobro['estado'] === 'preparado'): ?>
       <p>Revisa cliente y monto antes de generar el cobro.</p>
       <form method="post"><?= campo('confirmar', ['cobro_id' => $cobro['codigo']]) ?><button><?= $sim ? 'Confirmar cobro' : 'Generar QR y link de pago' ?></button></form>
     <?php elseif ($cobro['estado'] === 'pendiente'): ?>
+      <div data-solo-pendiente>
+      <div data-qr-bloque>
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
       <?php elseif (!$qrVivo): ?><p class="aviso">El QR venció.<?= $linkVivo ? ' El link sigue activo.' : ' Cancela este cobro y genera uno nuevo.' ?></p>
       <?php elseif (!empty($imagen) && str_starts_with($imagen, 'qr:')): ?><img class="qrimg" data-qr="<?= e(substr($imagen, 3)) ?>" width="240" height="240" alt="QR CoDi"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
         <button type="button" class="sec" data-compartir-qr data-texto="<?= e('Paga ' . pesos($cobro['monto_centavos']) . ' escaneando este QR con la app de tu banco (CoDi). Vence en 10 minutos.') ?>">Compartir QR por WhatsApp</button>
       <?php elseif (!empty($imagen)): ?><img width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p>Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
       <?php else: ?><p>No llegó la imagen del QR.</p><?php endif ?>
+      </div>
       <?php if (!$sim && !empty($cobro['link_url']) && $linkVivo): ?>
         <hr>
         <p><b>O comparte el link</b></p>
@@ -71,18 +75,26 @@
       <?php endif ?>
       <?php if (!$sim): ?><p><a href="index.php?cobro=<?= e($cobro['codigo']) ?>">Actualizar estado</a></p><?php endif ?>
       <?php if ($sim): ?><form method="post"><?= campo('simular', ['cobro_id' => $cobro['codigo']]) ?><button>Simular pago</button></form><?php endif ?>
+      </div>
+      <div data-resultado role="status" aria-live="polite" hidden></div>
+    <?php elseif ($cobro['estado'] === 'expirado'): ?>
+      <p class="aviso">Este cobro venció sin pago y su monto volvió al saldo de la deuda. Si el cliente aún paga, se abonará igual.</p>
+    <?php elseif ($cobro['estado'] === 'cancelado'): ?>
+      <p class="aviso">Este cobro fue cancelado. Si el cliente aún paga, se abonará igual.</p>
     <?php else: ?>
-      <p>✅ Pago registrado. <?= $cobro['saldo_centavos'] > 0 ? 'Saldo restante: <b>' . pesos($cobro['saldo_centavos']) . '</b>' : '<b>Deuda liquidada</b>' ?></p>
+      <p>✅ Pago registrado.<?= !empty($cobro['pago_tardio']) ? ' <small>(llegó después del vencimiento)</small>' : '' ?> <?= $cobro['saldo_centavos'] > 0 ? 'Saldo restante: <b>' . pesos($cobro['saldo_centavos']) . '</b>' : '<b>Deuda liquidada</b>' ?></p>
       <?php if (!empty($cobro['recibo'])): ?>
-        <?php $msg = 'Hola ' . $cobro['cliente'] . ', recibimos tu pago de ' . pesos($cobro['monto_centavos']) . ' en ' . $negocio . '. '
-          . ($cobro['saldo_centavos'] > 0 ? 'Te queda un saldo de ' . pesos($cobro['saldo_centavos']) . '. ' : 'Tu cuenta quedó liquidada. ¡Gracias! ')
-          . 'Tu comprobante: ' . $cobro['recibo']; ?>
-        <p><a class="boton" href="<?= e(whatsapp($msg)) ?>" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a></p>
+        <p><a class="boton" href="<?= e(whatsapp(mensajeRecibo($cobro, $negocio, $cobro['recibo']))) ?>" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a></p>
         <button type="button" class="sec" data-copiar="<?= e($cobro['recibo']) ?>">Copiar link del comprobante</button>
         <p><a href="<?= e($cobro['recibo']) ?>" target="_blank" rel="noopener">Ver comprobante</a></p>
       <?php endif ?>
     <?php endif ?>
-    <?php if (in_array($cobro['estado'], ['preparado', 'pendiente'], true)): ?><p><a href="index.php?cancelar=<?= e($cobro['codigo']) ?>">Cancelar cobro</a></p><?php endif ?>
+    <?php if ($reintentable): ?>
+      <?php $formReintento = '<form method="post">' . campo('preparar', ['deuda_id' => $cobro['deuda_id'], 'monto' => number_format(min($cobro['monto_centavos'], $cobro['saldo_centavos']) / 100, 2, '.', '')]) . '<button>Preparar de nuevo por ' . pesos(min($cobro['monto_centavos'], $cobro['saldo_centavos'])) . '</button></form>'; ?>
+      <?php if ($cobro['estado'] === 'pendiente'): ?><template id="reintentar"><?= $formReintento ?></template>
+      <?php else: ?><?= $formReintento ?><?php endif ?>
+    <?php endif ?>
+    <?php if (in_array($cobro['estado'], ['preparado', 'pendiente'], true)): ?><p data-solo-pendiente><a href="index.php?cancelar=<?= e($cobro['codigo']) ?>">Cancelar cobro</a></p><?php endif ?>
     <p><a href="index.php">← Volver</a></p>
   </section>
 <?php else: ?>
@@ -116,5 +128,6 @@
 <script src="assets/qr.js" defer></script>
 <script src="assets/copiar.js" defer></script>
 <script src="assets/compartir.js" defer></script>
+<script src="assets/estado.js" defer></script>
 </body>
 </html>

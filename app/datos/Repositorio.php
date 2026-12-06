@@ -3,10 +3,12 @@
 interface Repositorio {
     public function crearDeuda(string $cliente, string $concepto, int $centavos): int;
     public function buscarDeudas(string $cliente): array;
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array; // estado: con_saldo, liquidadas o todas
+    public function totalesCobros(int $ahora): array; // por estado: pagado, pendiente vigente, preparado y 'por_cobrar' (deudas con saldo)
     public function saldo(int $deudaId, bool $bloquear = false): ?int;
     public function pendiente(int $deudaId): int;
-    public function crearCobro(int $deudaId, int $centavos): int;
-    public function cobro(int $id): ?array;
+    public function crearCobro(int $deudaId, int $centavos, string $llave): int;
+    public function cobro(int $id, bool $bloquear = false): ?array;
     public function cobrosRecientes(): array;
     public function cambiarEstado(int $id, string $de, string $a, ?string $referencia = null): bool;
     public function guardarQr(int $id, string $referencia, ?string $imagen): void;
@@ -15,7 +17,8 @@ interface Repositorio {
     public function cobroPorReferencia(string $referencia): ?array;
     public function pagoRegistrado(string $transaccionId): bool;
     public function crearPago(int $cobroId, string $transaccionId, int $centavos): void;
-    public function marcarPagado(int $cobroId): void;
+    public function marcarPagado(int $cobroId, bool $tardio = false): void;
+    public function expirarVencidos(int $ahora, ?int $deudaId = null): int;
     public function expirar(int $cobroId, ?int $momento): void;
     public function abonar(int $deudaId, int $centavos): void;
     public function resumenDeuda(int $id): ?array;
