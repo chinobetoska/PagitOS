@@ -42,7 +42,7 @@ $post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $str = fn(array $src, string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
 if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; ir(); }
 $accion = $post ? $str($_POST, 'accion') : '';
-$api = !$post && isset($_GET['estado']); // polling del QR activo: responde JSON, nunca redirige
+$api = !$post && (isset($_GET['estado']) || isset($_GET['bitacora'])); // JSON (polling del QR o traza de auditoria), nunca redirige
 if ($api && empty($_SESSION['dentro'])) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
 // Deep link del asistente sin sesion: se guarda para abrirlo justo despues de entrar
 if (!$post && empty($_SESSION['dentro']) && esCodigo($str($_GET, 'aprobar'))) {
@@ -96,6 +96,20 @@ if ($dentro) {
             $repo = new RepositorioSql(Conexion::abrir($cfg));
         }
         liberarCobrosExpirados($repo); // listas, detalle y acciones ven los saldos ya liberados
+        if ($api && isset($_GET['bitacora'])) { // traza de auditoria de un cobro y de su deuda (solo lectura)
+            $c = cobro($repo, cobroDeCodigo($str($_GET, 'bitacora'), $llave));
+            $leer = fn(array $filas): array => array_map(fn(array $f): array => [
+                'id' => (int)$f['id'], 'cobro_id' => $f['cobro_id'] === null ? null : (int)$f['cobro_id'], 'evento' => $f['evento'],
+                'estado_de' => $f['estado_de'], 'estado_a' => $f['estado_a'],
+                'monto_centavos' => $f['monto_centavos'] === null ? null : (int)$f['monto_centavos'],
+                'detalle' => $f['detalle'] === null ? null : json_decode($f['detalle'], true),
+                'momento' => gmdate('c', (int)$f['momento']),
+            ], $filas);
+            json(200, ['ok' => true, 'cobro' => [
+                'cobro_id' => (int)$c['cobro_id'], 'deuda_id' => (int)$c['deuda_id'], 'estado' => $c['estado'],
+                'monto_centavos' => (int)$c['monto_centavos'], 'pago_tardio' => (int)$c['pago_tardio'] === 1, 'saldo_centavos' => (int)$c['saldo_centavos'],
+            ], 'eventos_cobro' => $leer($repo->bitacora((int)$c['cobro_id'])), 'eventos_deuda' => $leer($repo->bitacora(null, (int)$c['deuda_id']))]);
+        }
         if ($api) {
             $c = cobro($repo, cobroDeCodigo($str($_GET, 'estado'), $llave));
             json(200, estadoCobroJson($cfg, $c, $demo, $negocio));

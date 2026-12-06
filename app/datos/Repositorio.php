@@ -18,7 +18,11 @@ interface Repositorio {
     public function pagoRegistrado(string $transaccionId): bool;
     public function crearPago(int $cobroId, string $transaccionId, int $centavos): void;
     public function marcarPagado(int $cobroId, bool $tardio = false): void;
-    public function expirarVencidos(int $ahora, ?int $deudaId = null): int;
+    public function vencidos(int $ahora, ?int $deudaId = null): array; // pendientes ya vencidos: cobro_id, deuda_id, monto_centavos
+    public function expirarVencido(int $cobroId, int $ahora): bool;    // solo si sigue pendiente y vencido
+    // Bitacora de auditoria: se escribe dentro de la misma transaccion que el cambio que describe
+    public function registrarEvento(?int $cobroId, ?int $deudaId, string $evento, ?string $de, ?string $a, ?int $centavos, ?string $detalleJson, int $momento): void;
+    public function bitacora(?int $cobroId, ?int $deudaId = null): array; // por cobro, por deuda o (ambos null) eventos sin cobro
     public function expirar(int $cobroId, ?int $momento): void;
     public function abonar(int $deudaId, int $centavos): void;
     public function resumenDeuda(int $id): ?array;

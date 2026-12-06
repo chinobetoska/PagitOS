@@ -65,9 +65,46 @@ function uuid4(): string {
     return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
 }
 
+// AUDITORIA. Lista blanca: solo estas llaves y solo escalares llegan a la bitacora.
+// Nunca se guardan cuerpos crudos, cabeceras, firmas, secretos, api keys, qrString ni link_url.
+const LLAVES_AUDITORIA = ['transaccion_id', 'referencia', 'link_id', 'canal', 'tipo_evento', 'motivo', 'http',
+    'tardio', 'saldo_antes', 'abonado', 'excedente', 'vence', 'simulado', 'verificado', 'error'];
+function sanearDetalle(array $meta): ?string {
+    $limpio = [];
+    foreach (LLAVES_AUDITORIA as $k) {
+        $v = $meta[$k] ?? null;
+        if (is_string($v)) { // sin mbstring: corta en 100 caracteres sin partir UTF-8
+            $v = preg_replace('/[\x00-\x1F\x7F]/', ' ', $v) ?? '';
+            $limpio[$k] = preg_match('/^.{0,100}/us', $v, $m) ? $m[0] : substr($v, 0, 100);
+        }
+        elseif (is_int($v) || is_bool($v)) $limpio[$k] = $v;
+    }
+    return $limpio ? json_encode($limpio, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) : null;
+}
+// Llamar dentro de la transaccion del cambio: si el registro falla, el cambio se revierte con el.
+function auditar(Repositorio $repo, string $evento, ?int $cobro, ?int $deuda, ?string $de = null, ?string $a = null, ?int $centavos = null, array $meta = []): void {
+    $repo->registrarEvento($cobro, $deuda, $evento, $de, $a, $centavos, sanearDetalle($meta), time());
+}
+// Mensaje seguro de un error: los de negocio son para la persona; de los demas solo la clase.
+function errorSeguro(Throwable $e): string { return $e instanceof ErrorNegocio ? $e->getMessage() : get_class($e); }
+
 // Cobros pendientes cuyo QR y link ya vencieron pasan a 'expirado' y su saldo vuelve a estar disponible.
+// Cada cobro se expira en su propia transaccion corta (deuda y luego cobro), con su evento en la bitacora.
 function liberarCobrosExpirados(Repositorio $repo, ?int $deudaId = null): int {
-    return $repo->expirarVencidos(time(), $deudaId);
+    $ahora = time();
+    $n = 0;
+    foreach ($repo->vencidos($ahora, $deudaId) as $v) { // lectura sin candados: sin vencidos no se abre transaccion
+        $id = (int)$v['cobro_id'];
+        $d = (int)$v['deuda_id'];
+        $n += (int)$repo->transaccion(function () use ($repo, $id, $d, $ahora) {
+            $repo->saldo($d, true);
+            if (!$repo->expirarVencido($id, $ahora)) return false; // otro proceso ya lo cambio
+            $c = cobro($repo, $id);
+            auditar($repo, 'cobro_expirado', $id, $d, 'pendiente', 'expirado', (int)$c['monto_centavos'], ['vence' => (int)$c['expira']]);
+            return true;
+        });
+    }
+    return $n;
 }
 
 // Pendiente con referencia de pey (o simulada) y aun sin vencer: confirmar otra vez no debe volver a cobrar.
@@ -91,15 +128,25 @@ function registrarPago(Repositorio $repo, string $referencia, string $tx, int $c
         $d = (int)$ref['deuda_id'];
         $saldo = $repo->saldo($d, true) ?? 0;
         $c = cobro($repo, (int)$ref['cobro_id'], true);
-        if ($repo->pagoRegistrado($tx)) return; // webhook repetido
+        $id = (int)$c['cobro_id'];
+        $canal = $c['referencia'] === $referencia ? 'qr' : 'link';
+        if ($repo->pagoRegistrado($tx)) { // webhook repetido: no abona, solo deja constancia
+            auditar($repo, 'webhook_duplicado', $id, $d, null, null, $centavos, ['transaccion_id' => $tx, 'canal' => $canal]);
+            return;
+        }
         // Tarde: el cobro ya se habia dado por vencido o cancelado, o se pago despues de que vencio el canal usado.
         // Un pago por QR se compara con los 10 min del QR aunque el link de 24 h siga vivo. El dinero llego: se abona igual.
-        $vence = $c['referencia'] === $referencia ? qrVence($c) : ($c['expira'] !== null ? (int)$c['expira'] : null);
+        $vence = $canal === 'qr' ? qrVence($c) : ($c['expira'] !== null ? (int)$c['expira'] : null);
         $tardio = in_array($c['estado'], ['expirado', 'cancelado'], true) || ($vence !== null && $vence < time());
-        $repo->crearPago((int)$c['cobro_id'], $tx, $centavos); // queda registrado completo aunque sobre dinero
-        if ($centavos > $saldo) error_log("pey: ANOMALIA pago $tx de $centavos supera el saldo $saldo del cobro {$c['cobro_id']}; excedente " . ($centavos - $saldo) . ' sin abonar');
-        if ($saldo > 0) $repo->abonar($d, min($centavos, $saldo)); // el saldo nunca queda negativo
-        $repo->marcarPagado((int)$c['cobro_id'], $tardio);
+        $repo->crearPago($id, $tx, $centavos); // queda registrado completo aunque sobre dinero
+        if ($centavos > $saldo) error_log("pey: ANOMALIA pago $tx de $centavos supera el saldo $saldo del cobro $id; excedente " . ($centavos - $saldo) . ' sin abonar');
+        $abonado = $saldo > 0 ? min($centavos, $saldo) : 0;
+        if ($abonado > 0) $repo->abonar($d, $abonado); // el saldo nunca queda negativo
+        $repo->marcarPagado($id, $tardio);
+        auditar($repo, $tardio ? 'pago_tardio' : 'pago_recibido', $id, $d, $c['estado'], 'pagado', $centavos, [
+            'transaccion_id' => $tx, 'canal' => $canal, 'tardio' => $tardio, 'saldo_antes' => $saldo,
+            'abonado' => $abonado, 'excedente' => max($centavos - $saldo, 0),
+        ]);
     });
     return true;
 }
@@ -126,7 +173,8 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
         if ($c['estado'] !== 'preparado') throw new ErrorNegocio('El cobro no esta en el estado correcto');
         if ((int)$c['monto_centavos'] > disponible($repo, $d)) throw new ErrorNegocio('El monto supera el saldo disponible');
         if (!$repo->cambiarEstado($id, 'preparado', 'pendiente')) throw new ErrorNegocio('El cobro no esta en el estado correcto');
-        $repo->expirar($id, time() + SEGUNDOS_QR); // reserva: aparta el saldo y se libera sola si nada mas pasa
+        $repo->expirar($id, $vence = time() + SEGUNDOS_QR); // reserva: aparta el saldo y se libera sola si nada mas pasa
+        auditar($repo, 'reserva_creada', $id, $d, 'preparado', 'pendiente', (int)$c['monto_centavos'], ['vence' => $vence]);
         return $c;
     });
     if ($c === null) return cobro($repo, $id);
@@ -137,10 +185,12 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
         $qr = $pey->crearQr($m, $c['concepto'], $id, SEGUNDOS_QR, $llave);
     } catch (Throwable $e) {
         // Sin QR no hay nada que pagar: el cobro vuelve a 'preparado' y el saldo se libera
-        $repo->transaccion(function () use ($repo, $id, $d) {
+        $repo->transaccion(function () use ($repo, $id, $d, $e) {
             $repo->saldo($d, true);
             $c = cobro($repo, $id, true);
-            if ($c['estado'] === 'pendiente' && empty($c['referencia']) && $repo->cambiarEstado($id, 'pendiente', 'preparado')) $repo->expirar($id, null);
+            $revertido = $c['estado'] === 'pendiente' && empty($c['referencia']) && $repo->cambiarEstado($id, 'pendiente', 'preparado');
+            if ($revertido) $repo->expirar($id, null);
+            auditar($repo, 'qr_fallido', $id, $d, $c['estado'], $revertido ? 'preparado' : $c['estado'], (int)$c['monto_centavos'], ['error' => errorSeguro($e)]);
         });
         throw $e;
     }
@@ -151,9 +201,13 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
         // qr_imagen guarda 'qr:' + el texto del QR (se dibuja en el navegador) o, en cobros viejos, la imagen base64.
         // La referencia se guarda aunque lo hayan cancelado mientras pey respondia: si el cliente paga, el webhook lo encuentra.
         $repo->guardarQr($id, $qr['id'], isset($qr['qrString']) ? 'qr:' . $qr['qrString'] : ($qr['qrImage'] ?? null));
-        if ($c['estado'] !== 'pendiente') return null;
+        if ($c['estado'] !== 'pendiente') {
+            auditar($repo, 'qr_creado', $id, $d, $c['estado'], $c['estado'], (int)$c['monto_centavos'], ['referencia' => (string)$qr['id'], 'motivo' => 'cobro ya no pendiente']);
+            return null;
+        }
         $vence = time() + SEGUNDOS_QR;
         $repo->expirar($id, $vence);
+        auditar($repo, 'qr_creado', $id, $d, 'pendiente', 'pendiente', (int)$c['monto_centavos'], ['referencia' => (string)$qr['id'], 'vence' => $vence]);
         return $vence;
     });
     if ($qrVence === null) return cobro($repo, $id); // cancelado mientras se generaba: no se crea link
@@ -165,10 +219,14 @@ function cobrarConPey(Repositorio $repo, Pey $pey, int $id): array {
             $c = cobro($repo, $id, true);
             $repo->guardarLink($id, $l['id'], $l['url']);
             // expira = vencimiento del link, calculado desde el del QR para que qrVence() lo recupere exacto
-            if ($c['estado'] === 'pendiente') $repo->expirar($id, $qrVence - SEGUNDOS_QR + SEGUNDOS_LINK);
+            $vence = $c['estado'] === 'pendiente' ? $qrVence - SEGUNDOS_QR + SEGUNDOS_LINK : null;
+            if ($vence !== null) $repo->expirar($id, $vence);
+            auditar($repo, 'link_creado', $id, $d, $c['estado'], $c['estado'], (int)$c['monto_centavos'], ['link_id' => (string)$l['id'], 'vence' => $vence]);
         });
     } catch (Throwable $e) {
         error_log('pey link: ' . $e->getMessage());
+        try { auditar($repo, 'link_fallido', $id, $d, null, null, $m, ['error' => errorSeguro($e)]); }
+        catch (Throwable $x) { error_log('bitacora: ' . $x->getMessage()); } // el QR ya es valido: el cobro sigue
     }
     return cobro($repo, $id);
 }
@@ -198,15 +256,21 @@ function estadoVisible(array $c, ?int $ahora = null): array {
 
 // Cancelar libera el saldo apartado. Si el cliente aun paga el QR o link, el pago se abona igual.
 function cancelarCobro(Repositorio $repo, int $id): void {
-    $c = cobro($repo, $id);
-    if (!in_array($c['estado'], ['preparado', 'pendiente'], true) || !$repo->cambiarEstado($id, $c['estado'], 'cancelado')) throw new ErrorNegocio('Este cobro ya no se puede cancelar');
-    $repo->expirar($id, null);
+    $d = (int)cobro($repo, $id)['deuda_id'];
+    $repo->transaccion(function () use ($repo, $id, $d) {
+        $repo->saldo($d, true); // bloquea deuda y luego cobro
+        $c = cobro($repo, $id, true);
+        if (!in_array($c['estado'], ['preparado', 'pendiente'], true) || !$repo->cambiarEstado($id, $c['estado'], 'cancelado')) throw new ErrorNegocio('Este cobro ya no se puede cancelar');
+        $repo->expirar($id, null);
+        auditar($repo, 'cobro_cancelado', $id, $d, $c['estado'], 'cancelado', (int)$c['monto_centavos'], ['referencia' => (string)($c['referencia'] ?? '')]);
+    });
 }
 
 function borrarDeuda(Repositorio $repo, int $id): void {
     $repo->transaccion(function () use ($repo, $id) {
-        if ($repo->saldo($id, true) === null) throw new ErrorNegocio('Deuda no encontrada');
+        $saldo = $repo->saldo($id, true) ?? throw new ErrorNegocio('Deuda no encontrada');
         $repo->borrarDeuda($id);
+        auditar($repo, 'deuda_borrada', null, $id, null, null, $saldo, ['saldo_antes' => $saldo]);
     });
 }
 
@@ -251,7 +315,13 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
     switch ($nombre) {
         case 'registrar_deuda':
             $m = entero($a, 'monto_centavos');
-            $id = $repo->crearDeuda(texto($a, 'cliente', 100), texto($a, 'concepto', 200), $m);
+            $cliente = texto($a, 'cliente', 100);
+            $concepto = texto($a, 'concepto', 200);
+            $id = $repo->transaccion(function () use ($repo, $cliente, $concepto, $m) {
+                $id = $repo->crearDeuda($cliente, $concepto, $m);
+                auditar($repo, 'deuda_registrada', null, $id, null, null, $m);
+                return $id;
+            });
             return ['deuda_id' => $id, 'saldo_centavos' => $m];
 
         case 'consultar_deuda':
@@ -260,8 +330,13 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
         case 'preparar_cobro':
             $d = entero($a, 'deuda_id');
             $m = entero($a, 'monto_centavos');
-            if ($m > disponible($repo, $d)) throw new ErrorNegocio('El monto supera el saldo disponible');
-            return cobro($repo, $repo->crearCobro($d, $m, uuid4())) + ['siguiente' => 'Pide confirmacion al usuario'];
+            $id = $repo->transaccion(function () use ($repo, $d, $m) {
+                if ($m > disponible($repo, $d, true)) throw new ErrorNegocio('El monto supera el saldo disponible');
+                $id = $repo->crearCobro($d, $m, uuid4());
+                auditar($repo, 'cobro_preparado', $id, $d, null, 'preparado', $m);
+                return $id;
+            });
+            return cobro($repo, $id) + ['siguiente' => 'Pide confirmacion al usuario'];
 
         case 'confirmar_cobro':
         case 'simular_pago':
@@ -280,11 +355,13 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
                     if (cobroVigente($c)) return; // doble clic: ya estaba confirmado
                     if ($m > $libre) throw new ErrorNegocio('El monto supera el saldo disponible');
                     $listo = $repo->cambiarEstado($id, 'preparado', 'pendiente', "SIM-$id");
+                    if ($listo) auditar($repo, 'cobro_confirmado', $id, $d, 'preparado', 'pendiente', $m, ['referencia' => "SIM-$id", 'simulado' => true]);
                 } else {
                     $listo = $repo->cambiarEstado($id, 'pendiente', 'pagado');
                     if ($listo) {
                         $repo->abonar($d, $m);
                         $repo->crearPago($id, "SIM-PAGO-$id", $m); // para que el comprobante tenga fecha y folio
+                        auditar($repo, 'pago_simulado', $id, $d, 'pendiente', 'pagado', $m, ['transaccion_id' => "SIM-PAGO-$id", 'simulado' => true]);
                     }
                 }
                 if (!$listo) throw new ErrorNegocio('El cobro no esta en el estado correcto');
@@ -301,4 +378,55 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
             return resumenCobranza($repo);
     }
     throw new ErrorNegocio('Herramienta desconocida');
+}
+
+// WEBHOOK DE PEY: devuelve el codigo HTTP. La firma se valida ANTES de leer el cuerpo o tocar saldos.
+// $cab = ['id' => webhook-id, 'ts' => webhook-timestamp, 'firma' => webhook-signature]. $abrirRepo: fn(): Repositorio
+// Los rechazos quedan en la bitacora sin cuerpo, sin cabeceras y sin firma; si ese registro falla, el codigo no cambia.
+function procesarWebhook(string $secreto, array $cab, string $cuerpo, callable $abrirRepo): int {
+    $repo = null;
+    $rechazo = function (int $http, string $motivo, array $meta = []) use (&$repo, $abrirRepo): int {
+        try {
+            $repo ??= $abrirRepo();
+            auditar($repo, 'webhook_rechazado', null, null, null, null, null, ['motivo' => $motivo, 'http' => $http] + $meta);
+        } catch (Throwable $e) { error_log('bitacora webhook: ' . $e->getMessage()); }
+        return $http;
+    };
+    if (!Pey::firmaValida($secreto, (string)($cab['id'] ?? ''), (string)($cab['ts'] ?? ''), (string)($cab['firma'] ?? ''), $cuerpo)) {
+        return $rechazo(401, 'firma', ['verificado' => false]);
+    }
+    $p = json_decode($cuerpo, true);
+    if (!is_array($p)) return $rechazo(400, 'payload', ['verificado' => true]);
+    $pagos = []; // cada uno: [referencia del cobro en pey, id de transaccion, centavos]
+    $tipo = $p['type'] ?? '';
+    $malo = fn() => $rechazo(400, 'payload', ['verificado' => true, 'tipo_evento' => is_string($tipo) ? $tipo : '']);
+    if ($tipo === 'codi.qr.payment_received') {
+        $monto = $p['amount'] ?? null;
+        if (!is_string($p['codiQrId'] ?? null) || !is_string($p['transactionId'] ?? null) || !is_numeric($monto) || $monto <= 0) return $malo();
+        $pagos[] = [$p['codiQrId'], $p['transactionId'], (int)round($monto * 100)];
+    } elseif ($tipo === 'payment_link.status_updated') {
+        if (($p['status'] ?? '') !== 'PAID') return 204; // PROCESSING y PARTIAL no abonan
+        if (!is_string($p['paymentLinkId'] ?? null) || !is_array($p['transactions'] ?? null)) return $malo();
+        foreach ($p['transactions'] as $t) {
+            // Se abona el monto base: el total incluye la comision que paga el cliente
+            $m = is_array($t) ? ($t['amountBreakdown']['base'] ?? $t['amount'] ?? null) : null;
+            if (!is_string($t['transactionId'] ?? null) || !is_numeric($m) || $m <= 0) return $malo();
+            $pagos[] = [$p['paymentLinkId'], $t['transactionId'], (int)round($m * 100)];
+        }
+    } else {
+        return 204; // otros eventos se ignoran
+    }
+    try {
+        $repo ??= $abrirRepo();
+        $todos = true;
+        foreach ($pagos as [$ref, $tx, $centavos]) {
+            if (registrarPago($repo, $ref, $tx, $centavos)) continue;
+            $todos = false;
+            auditar($repo, 'webhook_sin_cobro', null, null, null, null, $centavos, ['referencia' => $ref, 'transaccion_id' => $tx, 'tipo_evento' => $tipo, 'http' => 404]);
+        }
+        return $todos ? 204 : 404;
+    } catch (Throwable $e) {
+        error_log($e->getMessage());
+        return 500; // la transaccion se revirtio: pey reintenta
+    }
 }

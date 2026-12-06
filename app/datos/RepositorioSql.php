@@ -89,11 +89,45 @@ class RepositorioSql implements Repositorio {
         $this->q("UPDATE cobros SET estado = 'pagado'" . ($tardio ? ', pago_tardio = 1' : '') . ' WHERE id = ?', [$cobroId]);
     }
     // Vencimiento perezoso: expira guarda el ultimo vencimiento (link 24 h o QR 10 min) y se conserva como registro.
-    public function expirarVencidos(int $ahora, ?int $deudaId = null): int {
-        $sql = "UPDATE cobros SET estado = 'expirado' WHERE estado = 'pendiente' AND expira IS NOT NULL AND expira <= ?";
+    public function vencidos(int $ahora, ?int $deudaId = null): array {
+        $sql = "SELECT id AS cobro_id, deuda_id, monto_centavos FROM cobros WHERE estado = 'pendiente' AND expira IS NOT NULL AND expira <= ?";
         $p = [$ahora];
         if ($deudaId !== null) { $sql .= ' AND deuda_id = ?'; $p[] = $deudaId; }
-        return $this->q($sql, $p)->rowCount();
+        return $this->q($sql . ' ORDER BY id', $p)->fetchAll();
+    }
+    public function expirarVencido(int $cobroId, int $ahora): bool {
+        return $this->q("UPDATE cobros SET estado = 'expirado' WHERE id = ? AND estado = 'pendiente' AND expira IS NOT NULL AND expira <= ?", [$cobroId, $ahora])->rowCount() === 1;
+    }
+    public function registrarEvento(?int $cobroId, ?int $deudaId, string $evento, ?string $de, ?string $a, ?int $centavos, ?string $detalleJson, int $momento): void {
+        if ($this->nivel === 0) $this->asegurarBitacora();
+        $this->q('INSERT INTO bitacora (cobro_id, deuda_id, evento, estado_de, estado_a, monto_centavos, detalle, momento) VALUES (?,?,?,?,?,?,?,?)',
+            [$cobroId, $deudaId, $evento, $de, $a, $centavos, $detalleJson, $momento]);
+    }
+    public function bitacora(?int $cobroId, ?int $deudaId = null): array {
+        $this->asegurarBitacora();
+        // Por cobro, por deuda o, sin ninguno, los eventos sueltos (webhooks rechazados); maximo 500
+        [$donde, $p] = $cobroId !== null ? ['cobro_id = ?', [$cobroId]] : ($deudaId !== null ? ['deuda_id = ?', [$deudaId]] : ['cobro_id IS NULL AND deuda_id IS NULL', []]);
+        return $this->q("SELECT id, cobro_id, deuda_id, evento, estado_de, estado_a, monto_centavos, detalle, momento FROM bitacora WHERE $donde ORDER BY id LIMIT 500", $p)->fetchAll();
+    }
+    // Crea la bitacora si falta, SIEMPRE fuera de transaccion: en MySQL un DDL hace COMMIT implicito
+    // y en PostgreSQL una consulta fallida aborta la transaccion en curso.
+    // La estructura sale de app/esquemas/<motor>-bitacora.sql (idempotente), la misma que se importa a mano.
+    private bool $bitacoraLista = false;
+    private function existeBitacora(): bool {
+        try { $this->db->query('SELECT 1 FROM bitacora WHERE 1 = 0'); return true; } catch (PDOException) { return false; }
+    }
+    private function asegurarBitacora(): void {
+        if ($this->bitacoraLista || $this->nivel > 0) return;
+        if (!$this->existeBitacora()) {
+            $motor = ['pgsql' => 'supabase', 'mysql' => 'mysql', 'sqlite' => 'sqlite'][$this->motor()] ?? throw new RuntimeException('Motor sin esquema de bitacora');
+            $sql = preg_replace('/^\s*--.*$/m', '', (string)file_get_contents(__DIR__ . "/../esquemas/$motor-bitacora.sql"));
+            try {
+                foreach (array_filter(array_map('trim', explode(';', $sql))) as $s) $this->db->exec($s);
+            } catch (PDOException $e) {
+                if (!$this->existeBitacora()) throw $e; // otra peticion la creo al mismo tiempo: basta con que exista
+            }
+        }
+        $this->bitacoraLista = true;
     }
     public function expirar(int $cobroId, ?int $momento): void {
         $this->q('UPDATE cobros SET expira = ? WHERE id = ?', [$momento, $cobroId]);
@@ -124,6 +158,7 @@ class RepositorioSql implements Repositorio {
     // MySQL/PostgreSQL: transaccion normal; las filas se bloquean con saldo(..., true) y cobro(..., true).
     public function transaccion(callable $fn): mixed {
         if ($this->nivel > 0) return $fn();
+        $this->asegurarBitacora(); // antes de BEGIN: la auditoria va dentro de la transaccion
         $sqlite = $this->motor() === 'sqlite';
         $sqlite ? $this->db->exec('BEGIN IMMEDIATE') : $this->db->beginTransaction();
         $this->nivel = 1;
