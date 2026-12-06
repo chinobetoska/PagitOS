@@ -41,6 +41,14 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Comprobante de pago · <?= e($negocio) ?></title>
+<?php $ogTitulo = $r ? 'Comprobante de pago · ' . $negocio : 'Comprobante de pago · PagitOS';
+$ogDesc = $r ? 'Pago recibido por ' . pesos($r['pagado_centavos']) . ' · ' . ($r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada') . ' · Comprobante digital emitido por PagitOS.' : 'Comprobante digital de pago emitido por PagitOS.'; ?>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PagitOS">
+<meta property="og:title" content="<?= e($ogTitulo) ?>">
+<meta property="og:description" content="<?= e($ogDesc) ?>">
+<meta name="description" content="<?= e($ogDesc) ?>">
+<meta name="theme-color" content="#1f8f4e">
 <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
@@ -51,11 +59,14 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
   <section class="centro"><h2>Comprobante</h2><p><?= e($error) ?></p></section>
 <?php else: ?>
   <section class="recibo">
-    <p class="ok">✅</p>
-    <h1>Pago recibido</h1>
-    <p><?= e($negocio) ?></p>
+    <div class="tope">
+      <p class="ok" aria-hidden="true">✓</p>
+      <h1>Pago recibido</h1>
+      <p><?= e($negocio) ?></p>
+    </div>
+    <div class="cuerpo">
     <div class="monto"><?= pesos($r['pagado_centavos']) ?></div>
-    <p><span class="sello"><?= $r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada' ?></span></p>
+    <p><span class="sello<?= $r['saldo_centavos'] > 0 ? ' debe' : '' ?>"><?= $r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada' ?></span></p>
     <dl>
       <dt>Cliente</dt><dd><?= e($r['cliente']) ?></dd>
       <dt>Concepto</dt><dd><?= e($r['concepto']) ?></dd>
@@ -65,7 +76,8 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
       <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd><?= e($r['transaccion']) ?></dd><?php endif ?>
     </dl>
     <button type="button" class="sec noimprimir" data-imprimir>Guardar o imprimir</button>
-    <p><small>Comprobante emitido por PagitOS. No es un comprobante fiscal (CFDI).</small></p>
+    <p class="pie">Comprobante emitido por PagitOS. No es un comprobante fiscal (CFDI).</p>
+    </div>
   </section>
 <?php endif ?>
 </main>

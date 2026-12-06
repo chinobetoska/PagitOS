@@ -46,12 +46,28 @@
     resultado.hidden = false;
   }
 
+  function fase(d) {
+    var pasos = caja.querySelector('[data-pasos]');
+    if (!pasos) return;
+    pasos.setAttribute('data-fase', d.estado);
+    var fin = pasos.querySelector('[data-paso-final]');
+    if (fin) fin.textContent = d.estado === 'expirado' ? 'Vencido' : d.estado === 'cancelado' ? 'Cancelado' : 'Pagado';
+  }
+  function resaltar(estado) {
+    caja.classList.remove('estado-pendiente');
+    caja.classList.add('estado-' + estado, 'cambio');
+  }
+
   function pintar(d) {
     etiqueta.textContent = d.etiqueta;
     etiqueta.className = 'estado ' + d.clase;
+    fase(d);
 
     if (d.estado === 'pendiente') {
-      if (cuenta) cuenta.textContent = d.segundos_restantes != null ? 'vence en ' + reloj(d.segundos_restantes) : '';
+      if (cuenta) {
+        cuenta.textContent = d.segundos_restantes != null ? 'vence en ' + reloj(d.segundos_restantes) : '';
+        cuenta.classList.toggle('urgente', d.segundos_restantes != null && d.segundos_restantes <= 60);
+      }
       var qr = caja.querySelector('[data-qr-bloque]');
       if (qr && !d.qr_vigente && !qr.hasAttribute('data-vencido')) {
         qr.setAttribute('data-vencido', '');
@@ -63,27 +79,35 @@
 
     terminar();
     ocultarPendiente();
+    resaltar(d.estado);
     if (d.estado === 'pagado') {
-      var p = el('p', '✅ Pago registrado' + (d.pago_tardio ? ' (llegó después del vencimiento). ' : '. '));
+      document.title = '✓ Pagado · PagitOS';
+      var panel = el('div', null, { 'class': 'exito' });
+      panel.appendChild(el('p', '✓', { 'class': 'check', 'aria-hidden': 'true' }));
+      var p = el('p');
+      p.appendChild(el('b', 'Pago registrado'));
+      p.appendChild(document.createTextNode(d.pago_tardio ? ' (llegó después del vencimiento)' : ''));
+      p.appendChild(el('br'));
       p.appendChild(el('b', d.saldo_centavos > 0 ? 'Saldo restante: ' + pesos(d.saldo_centavos) : 'Deuda liquidada'));
-      var nodos = [p];
-      if (d.whatsapp_url) nodos.push(el('p').appendChild(el('a', 'Enviar comprobante por WhatsApp', { 'class': 'boton', href: d.whatsapp_url, target: '_blank', rel: 'noopener' })).parentNode);
+      panel.appendChild(p);
+      if (d.whatsapp_url) panel.appendChild(el('a', 'Enviar comprobante por WhatsApp', { 'class': 'boton wa', href: d.whatsapp_url, target: '_blank', rel: 'noopener' }));
       if (d.recibo_url) {
-        nodos.push(el('button', 'Copiar link del comprobante', { type: 'button', 'class': 'sec', 'data-copiar': d.recibo_url }));
-        nodos.push(el('p').appendChild(el('a', 'Ver comprobante', { href: d.recibo_url, target: '_blank', rel: 'noopener' })).parentNode);
+        panel.appendChild(el('a', 'Ver comprobante', { 'class': 'boton ver', href: d.recibo_url, target: '_blank', rel: 'noopener' }));
+        panel.appendChild(el('button', 'Copiar link del comprobante', { type: 'button', 'class': 'sec', 'data-copiar': d.recibo_url }));
       }
-      mostrar(nodos);
+      mostrar([panel]);
       return;
     }
 
     // expirado o cancelado: el saldo apartado ya se libero, se ofrece preparar otro cobro
+    document.title = (d.estado === 'cancelado' ? 'Cobro cancelado' : 'Cobro vencido') + ' · PagitOS';
     var msg = d.estado === 'cancelado'
       ? 'Este cobro fue cancelado. Si el cliente aún paga, se abonará igual.'
       : 'Este cobro venció sin pago y su monto volvió al saldo de la deuda.';
     var nodos2 = [el('p', msg, { 'class': 'aviso' })];
     var t = document.getElementById('reintentar');
     if (t && t.content) nodos2.push(document.importNode(t.content, true));
-    else nodos2.push(el('p').appendChild(el('a', 'Volver para preparar otro cobro', { href: 'index.php' })).parentNode);
+    else nodos2.push(el('a', 'Volver para preparar otro cobro', { 'class': 'boton ver', href: 'index.php' }));
     mostrar(nodos2);
   }
 
