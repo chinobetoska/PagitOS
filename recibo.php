@@ -40,43 +40,55 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Comprobante de pago · <?= e($negocio) ?></title>
 <?php $ogTitulo = $r ? 'Comprobante de pago · ' . $negocio : 'Comprobante de pago · PagitOS';
-$ogDesc = $r ? 'Pago recibido por ' . pesos($r['pagado_centavos']) . ' · ' . ($r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada') . ' · Comprobante digital emitido por PagitOS.' : 'Comprobante digital de pago emitido por PagitOS.'; ?>
+$ogDesc = $r ? 'Pago recibido por ' . pesos($r['pagado_centavos']) . ' · ' . ($r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada') . ' · Comprobante digital emitido por PagitOS.' : 'Comprobante digital de pago emitido por PagitOS.';
+// Monto con signo y centavos atenuados (pesos() solo produce digitos, comas, punto y signo)
+$cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
+<title><?= e($ogTitulo) ?></title>
+<meta name="description" content="<?= e($ogDesc) ?>">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PagitOS">
+<meta property="og:locale" content="es_MX">
 <meta property="og:title" content="<?= e($ogTitulo) ?>">
 <meta property="og:description" content="<?= e($ogDesc) ?>">
-<meta name="description" content="<?= e($ogDesc) ?>">
-<meta name="theme-color" content="#1f8f4e">
+<meta name="theme-color" content="<?= $r ? '#059669' : '#1e1b6e' ?>">
 <link rel="stylesheet" href="assets/estilo.css">
 </head>
 <body>
-<header><b>🦎 PagitOS</b></header>
+<header><b>🦎 PagitOS</b><small class="negocio">Comprobante digital</small></header>
 <?php if ($r && $simulado): ?><p class="sim">Comprobante de prueba: este pago fue simulado</p><?php endif ?>
 <main>
 <?php if ($error): ?>
-  <section class="centro"><h2>Comprobante</h2><p><?= e($error) ?></p></section>
+  <section class="centro"><h1>Comprobante</h1><p class="aviso"><?= e($error) ?></p></section>
 <?php else: ?>
-  <section class="recibo">
+  <?php $folio = 'PG-' . str_pad((string)(int)$r['cobro_id'], 6, '0', STR_PAD_LEFT); $debe = $r['saldo_centavos'] > 0; ?>
+  <section class="recibo" aria-labelledby="recibo-titulo">
     <div class="tope">
+      <p class="marca">PagitOS · Comprobante <?= e($folio) ?></p>
       <p class="ok" aria-hidden="true">✓</p>
-      <h1>Pago recibido</h1>
-      <p><?= e($negocio) ?></p>
+      <h1 id="recibo-titulo">Pago recibido</h1>
+      <p class="negocio-recibo"><?= e($negocio) ?></p>
     </div>
     <div class="cuerpo">
-    <div class="monto"><?= pesos($r['pagado_centavos']) ?></div>
-    <p><span class="sello<?= $r['saldo_centavos'] > 0 ? ' debe' : '' ?>"><?= $r['saldo_centavos'] > 0 ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : 'Cuenta liquidada' ?></span></p>
-    <dl>
-      <dt>Cliente</dt><dd><?= e($r['cliente']) ?></dd>
-      <dt>Concepto</dt><dd><?= e($r['concepto']) ?></dd>
-      <dt>Fecha</dt><dd><?= e(fechaMx($r['pagado_en'])) ?></dd>
-      <dt>Folio</dt><dd>PG-<?= str_pad((string)(int)$r['cobro_id'], 6, '0', STR_PAD_LEFT) ?></dd>
-      <dt>Forma de pago</dt><dd>CoDi / transferencia (pey)</dd>
-      <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd><?= e($r['transaccion']) ?></dd><?php endif ?>
-    </dl>
-    <button type="button" class="sec noimprimir" data-imprimir>Guardar o imprimir</button>
-    <p class="pie">Comprobante emitido por PagitOS. No es un comprobante fiscal (CFDI).</p>
+      <p class="etiqueta-monto">Monto pagado</p>
+      <div class="monto"><?= $cifra($r['pagado_centavos']) ?></div>
+      <p><span class="sello<?= $debe ? ' debe' : '' ?>"><?= $debe ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : '✓ Cuenta liquidada' ?></span></p>
+      <dl class="desglose">
+        <?php if ((int)$r['monto_centavos'] > 0 && (int)$r['monto_centavos'] !== (int)$r['pagado_centavos']): ?><div><dt>Monto del cobro</dt><dd><?= pesos($r['monto_centavos']) ?></dd></div><?php endif ?>
+        <div><dt>Pagado en este comprobante</dt><dd><?= pesos($r['pagado_centavos']) ?></dd></div>
+        <div class="saldo<?= $debe ? '' : ' cero' ?>"><dt>Saldo pendiente</dt><dd><?= pesos(max(0, (int)$r['saldo_centavos'])) ?></dd></div>
+      </dl>
+      <dl class="detalle">
+        <dt>Cliente</dt><dd><?= e($r['cliente']) ?></dd>
+        <dt>Concepto</dt><dd><?= e($r['concepto']) ?></dd>
+        <dt>Fecha</dt><dd><?= e(fechaMx($r['pagado_en'])) ?></dd>
+        <dt>Folio</dt><dd class="folio-num"><?= e($folio) ?></dd>
+        <dt>Forma de pago</dt><dd>CoDi / transferencia (pey)</dd>
+        <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
+      </dl>
+      <button type="button" class="sec noimprimir" data-imprimir>Guardar o imprimir</button>
+      <p class="pie">Comprobante emitido por PagitOS. No es un comprobante fiscal (CFDI).</p>
+      <p class="pie solo-imprimir">Consultado el <?= e(fechaMx(gmdate('Y-m-d H:i:s'))) ?></p>
     </div>
   </section>
 <?php endif ?>

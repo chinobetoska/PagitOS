@@ -21,7 +21,7 @@
     consultar();
     timer = setInterval(consultar, 2500);
   }
-  function terminar() { terminado = true; detener(); if (cuenta) cuenta.textContent = ''; }
+  function terminar() { terminado = true; detener(); if (cuenta) { cuenta.textContent = ''; cuenta.classList.remove('urgente'); } caja.classList.remove('por-vencer'); }
 
   function pesos(c) {
     return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -66,7 +66,9 @@
     if (d.estado === 'pendiente') {
       if (cuenta) {
         cuenta.textContent = d.segundos_restantes != null ? 'vence en ' + reloj(d.segundos_restantes) : '';
-        cuenta.classList.toggle('urgente', d.segundos_restantes != null && d.segundos_restantes <= 60);
+        var urgente = d.segundos_restantes != null && d.segundos_restantes <= 60;
+        cuenta.classList.toggle('urgente', urgente);
+        caja.classList.toggle('por-vencer', urgente); // solo visual: borde coral en el ultimo minuto
       }
       var qr = caja.querySelector('[data-qr-bloque]');
       if (qr && !d.qr_vigente && !qr.hasAttribute('data-vencido')) {
