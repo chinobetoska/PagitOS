@@ -31,7 +31,7 @@ try {
     error_log('recibo: ' . $x->getMessage());
     http_response_code(500); $error = 'No se pudo consultar el comprobante, intenta más tarde.';
 }
-$negocio = $demo ? Demo::NEGOCIO : (string)($cfg['negocio'] ?? 'Mi negocio');
+$negocio = $demo ? Demo::NEGOCIO : (string)(($r['negocio'] ?? '') ?: ($cfg['negocio'] ?? 'PagitOS'));
 $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 ?>
 <!doctype html>

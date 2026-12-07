@@ -41,19 +41,4 @@ function redirectPermitido(array $cfg, string $u): bool {
     $hosts = $cfg['oauth_redirect_hosts'] ?? ['claude.ai', 'claude.com'];
     return $esquema === 'https' && in_array($host, $hosts, true);
 }
-
-// Freno a la fuerza bruta de la clave: 5 fallos y espera de 15 minutos por IP.
-function claveBloqueada(): bool {
-    $f = sys_get_temp_dir() . '/pagitos_oauth_' . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '?');
-    $d = is_file($f) ? json_decode((string)@file_get_contents($f), true) : null;
-    return is_array($d) && ($d['n'] ?? 0) >= 5 && time() - ($d['t'] ?? 0) < 900;
-}
-function claveFallo(): void {
-    $f = sys_get_temp_dir() . '/pagitos_oauth_' . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '?');
-    $d = is_file($f) ? json_decode((string)@file_get_contents($f), true) : null;
-    $d = (is_array($d) && time() - ($d['t'] ?? 0) < 900) ? ['n' => ($d['n'] ?? 0) + 1, 't' => $d['t']] : ['n' => 1, 't' => time()];
-    @file_put_contents($f, json_encode($d), LOCK_EX);
-}
-function claveOk(): void {
-    @unlink(sys_get_temp_dir() . '/pagitos_oauth_' . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '?'));
-}
+// El freno a la fuerza bruta de la clave vive en app/cuentas.php (tabla intentos_login).

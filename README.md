@@ -2,7 +2,8 @@
 
 ## Capas
 - `app/conexion/` a que base se conecta
-- `app/datos/`    consultas (contrato `Repositorio`)
+- `app/datos/`    consultas (contratos `Repositorio` y `Cuentas`)
+- `app/cuentas.php` registro, entrada y tokens MCP por negocio
 - `app/tools.php` logica de deudas y cobros
 - `mcp.php`       protocolo MCP
 
@@ -13,8 +14,16 @@ Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; Mon
 ## Exportar datos
 `php app/migrar.php supabase mysql` (esquema creado y tablas vacias en destino).
 
-## Pantalla web
-`index.php`: requiere `UI_PASSWORD_HASH` en el `.env`.
+## Pantalla web y registro abierto
+`index.php`: cada negocio entra con su correo y clave, y solo ve sus propias deudas y cobros.
+- "Regístralo gratis" crea un negocio nuevo (tabla `negocios`). `REGISTRO="false"` en el `.env` cierra el registro.
+- Primera vez del negocio principal: entra con tu correo y la clave de siempre (`UI_PASSWORD_HASH`).
+  El negocio 1, con los datos de antes, queda a tu nombre (`NEGOCIO_NOMBRE`) y desde entonces usas correo y clave.
+- Freno a la fuerza bruta en la tabla `intentos_login`: 5 fallos por correo y 20 por IP cada 15 min.
+- Los negocios nuevos nacen en modo `simulado`: aunque el servidor tenga `SIMULADO="false"`, sus cobros
+  no llegan a la cuenta de pey del servidor. Para cobros reales: `UPDATE negocios SET modo = 'real' WHERE id = N`
+  (hoy todos los cobros reales usan la misma `PEY_API_KEY`).
+- Menu "Claude": URL del conector y tokens MCP del negocio (se muestran una vez; en la base solo queda su sha256).
 
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, activo por defecto).
@@ -26,16 +35,18 @@ Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITO
 - Cada deuda tiene "Recordar por WhatsApp" (mensaje con el saldo; la persona elige el contacto).
 - Un cobro pagado tiene "Enviar comprobante por WhatsApp": link publico `recibo.php?c=...`
   firmado con `APP_KEY` (no se puede adivinar otro). Muestra monto, fecha, folio, referencia de pey y saldo.
-- `NEGOCIO_NOMBRE` en el `.env` aparece en mensajes y comprobantes. Con multinegocio debe salir de la tabla `negocios`.
+- El nombre del negocio en mensajes y comprobantes sale de la tabla `negocios`.
 
 ## Despliegue (Hostinger)
 1. Conecta el repo por Git.
 2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
 3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql` y `mysql-link.sql` y `mysql-link-id.sql`.
+   `mysql-multinegocio.sql` es obligatorio: sin las tablas `negocios`, `tokens_mcp` e `intentos_login` no se puede entrar.
 4. Webhook en pey: `https://TU-DOMINIO/webhook.php`.
 5. Verifica que `/app/config.php` y `/.env.example` respondan 403.
 
-Cliente MCP: `https://TU-DOMINIO/mcp.php` con `Authorization: Bearer TU_TOKEN`.
+Cliente MCP: `https://TU-DOMINIO/mcp.php` con `Authorization: Bearer TOKEN` (token del menu "Claude" de cada negocio;
+el `MCP_TOKEN` fijo del `.env` es del negocio principal).
 En modo real los cobros solo se confirman en la pantalla.
 
 ## Pendiente
@@ -44,9 +55,9 @@ Probar con un pago y un webhook reales de pey.
 ## Conectar desde claude.ai o la app del celular (OAuth)
 1. En el `.env` define `APP_KEY` (32+ caracteres al azar) y `APP_URL` con tu dominio https.
 2. En claude.ai (navegador) → Configuración → Conectores → Agregar conector personalizado: URL `https://TU-DOMINIO/mcp.php`.
-3. Claude abre una pantalla de PagitOS: entra con tu clave de la pantalla (`UI_PASSWORD_HASH`) y pulsa Permitir.
+3. Claude abre una pantalla de PagitOS: entra con el correo y la clave de tu negocio y pulsa Permitir. Claude solo ve ese negocio.
 4. El conector aparece tambien en la app del celular.
 
 Sin base de datos: codigos y tokens van firmados con `APP_KEY` (acceso 1 h, renovacion 60 dias). Solo se aceptan redirecciones a claude.ai / claude.com (`OAUTH_REDIRECT_HOSTS`).
 Revocar todas las conexiones: cambia `APP_KEY` o pon `OAUTH_MIN_IAT` con la hora actual (segundos Unix).
-El `MCP_TOKEN` fijo sigue funcionando para clientes que permiten encabezados (Claude Code, curl).
+Para clientes que permiten encabezados (Claude Code, curl) usa un token del menu "Claude"; el `MCP_TOKEN` fijo sigue sirviendo al negocio principal.
