@@ -182,7 +182,7 @@
     if (saldo && d.saldo_centavos != null) saldo.textContent = pesos(d.saldo_centavos);
     fase(d.estado);
 
-    if (d.estado === 'preparado') { avisar('Esperando confirmación · actualizado ' + hora()); return; }
+    if (d.estado === 'preparado') { avisar('Falta que confirmes el cobro · actualizado ' + hora()); return; }
 
     if (d.estado === 'pendiente') {
       ponerReloj(d);
