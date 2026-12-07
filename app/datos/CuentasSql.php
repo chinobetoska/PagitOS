@@ -3,8 +3,6 @@
 require_once __DIR__ . '/Cuentas.php';
 
 class CuentasSql implements Cuentas {
-    const PENDIENTE = 'pendiente@pagitos.local';
-
     public function __construct(private PDO $db) {}
 
     private function q(string $sql, array $p = []): PDOStatement {

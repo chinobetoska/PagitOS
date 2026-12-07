@@ -1,6 +1,9 @@
 <?php
 // CONTRATO DE CUENTAS: negocios, tokens MCP e intentos de entrada. Otra base (ej. MongoDB) crea otra clase que lo cumpla.
 interface Cuentas {
+    // Correo del negocio 1 mientras su dueno no lo reclama
+    const PENDIENTE = 'pendiente@pagitos.local';
+
     public function negocio(int $id): ?array;
     public function negocioPorCorreo(string $correo): ?array;
     public function crearNegocio(string $nombre, string $correo, string $hash): int;

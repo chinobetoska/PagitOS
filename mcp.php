@@ -1,8 +1,6 @@
 <?php
 // Servidor MCP de PagitOS (Streamable HTTP, sin estado)
 require __DIR__ . '/app/conexion/Conexion.php';
-require __DIR__ . '/app/datos/RepositorioSql.php';
-require __DIR__ . '/app/datos/CuentasSql.php';
 require __DIR__ . '/app/tools.php';
 require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/web.php';
@@ -28,14 +26,14 @@ $cfg = require $ruta;
 $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
 // Acceso y negocio: token OAuth (claude.ai y la app del celular), token MCP del negocio (pgt_...)
 // o el MCP_TOKEN fijo del .env, que es del negocio principal (1).
-$negocioId = null; $pdo = null;
+$negocioId = null; $cuentas = null;
 if (strlen($cfg['mcp_token']) >= 32 && hash_equals('Bearer ' . $cfg['mcp_token'], $auth)) {
     $negocioId = 1;
 } elseif (preg_match('/^Bearer (\S+)$/', $auth, $mt)) {
     try {
         if (str_starts_with($mt[1], 'pgt_')) {
-            $pdo = Conexion::abrir($cfg);
-            $negocioId = negocioDeTokenMcp(new CuentasSql($pdo), $mt[1]);
+            $cuentas = Conexion::cuentas($cfg);
+            $negocioId = negocioDeTokenMcp($cuentas, $mt[1]);
         } elseif ($d = oauthVerificar($cfg, 'acc', $mt[1])) {
             $negocioId = (int)($d['ng'] ?? 1); // tokens de antes de multinegocio: negocio principal
         }
@@ -53,9 +51,9 @@ if (!array_key_exists('id', $m)) salir(202); // notificaciones
 $id = $m['id'];
 $p = is_array($m['params'] ?? null) ? $m['params'] : [];
 // Modo del negocio: los negocios nuevos son simulados aunque el servidor cobre de verdad.
-$modo = function () use (&$pdo, $cfg, $negocioId): bool {
-    $pdo ??= Conexion::abrir($cfg);
-    $n = (new CuentasSql($pdo))->negocio($negocioId) ?? throw new ErrorNegocio('Negocio no encontrado');
+$modo = function () use (&$cuentas, $cfg, $negocioId): bool {
+    $cuentas ??= Conexion::cuentas($cfg);
+    $n = $cuentas->negocio($negocioId) ?? throw new ErrorNegocio('Negocio no encontrado');
     return negocioSimulado($cfg, $n);
 };
 
@@ -72,7 +70,7 @@ switch ($m['method']) {
     case 'tools/call':
         try {
             $sim = $modo();
-            $repo = new RepositorioSql($pdo, $negocioId);
+            $repo = Conexion::repositorio($cfg, negocio: $negocioId);
             $r = ejecutar($repo, $sim, (string)($p['name'] ?? ''), (array)($p['arguments'] ?? []));
             ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
         } catch (ErrorNegocio $e) {

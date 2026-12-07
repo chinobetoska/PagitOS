@@ -122,7 +122,7 @@ if (str_ends_with($path, '/oauth/authorize')) {
     if ($metodo === 'POST') {
         if ($s('decision') === 'cancelar') volver($ru, ['error' => 'access_denied', 'state' => $estado]);
         try {
-            $n = entrarNegocio(new CuentasSql(Conexion::abrir($cfg)), $cfg, $s('correo'), $s('clave'));
+            $n = entrarNegocio(Conexion::cuentas($cfg), $cfg, $s('correo'), $s('clave'));
             // El codigo y los tokens llevan el negocio: Claude solo vera sus deudas y cobros
             $code = oauthFirmar($cfg, 'cod', ['ci' => $cid, 'ru' => $ru, 'cc' => $cc, 'ng' => (int)$n['id']], 300);
             volver($ru, ['code' => $code, 'state' => $estado]);

@@ -22,7 +22,7 @@ $r = null; $error = null;
 try {
     if ($demo !== null && !Demo::valido($demo)) throw new ErrorNegocio('No encontrado');
     $id = idDeCodigo(tipoRecibo($demo), $g('c'), (string)($cfg['app_key'] ?? ''));
-    $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : new RepositorioSql(Conexion::abrir($cfg));
+    $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : Conexion::repositorio($cfg);
     $r = $repo->recibo($id) ?? throw new ErrorNegocio('No encontrado');
     if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio('Este cobro todavía no tiene un pago registrado');
 } catch (ErrorNegocio $x) {

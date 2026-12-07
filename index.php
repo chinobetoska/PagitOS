@@ -41,7 +41,7 @@ $accion = $post ? $str($_POST, 'accion') : '';
 // Entrar o registrarse: cada negocio tiene su correo y clave, y solo ve sus deudas y cobros.
 if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))) {
     try {
-        $cu = new CuentasSql(Conexion::abrir($cfg));
+        $cu = Conexion::cuentas($cfg);
         $n = $accion === 'entrar'
             ? entrarNegocio($cu, $cfg, $str($_POST, 'correo'), $str($_POST, 'clave'))
             : registrarNegocio($cu, $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave'));
@@ -85,13 +85,12 @@ if ($dentro) {
             $repo = Demo::abrir($demo);
             if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
         } else {
-            $pdo = Conexion::abrir($cfg);
-            $cuentas = new CuentasSql($pdo);
+            $cuentas = Conexion::cuentas($cfg);
             $n = $cuentas->negocio($negocioId);
             if (!$n) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu sesión terminó, entra de nuevo'; ir(); }
             $negocio = (string)$n['nombre'];
             $sim = negocioSimulado($cfg, $n);
-            $repo = new RepositorioSql($pdo, $negocioId);
+            $repo = Conexion::repositorio($cfg, negocio: $negocioId);
         }
         if ($post && !$demo && ($accion === 'token_crear' || $accion === 'token_revocar')) {
             if ($accion === 'token_crear') {
