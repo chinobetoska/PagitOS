@@ -1,0 +1,12 @@
+.diag{max-width:720px}
+.diag h2{font-size:1rem;margin:1.4rem 0 .4rem}
+.diag ul{list-style:none;padding:0;margin:0;border:1px solid var(--borde);border-radius:var(--radio);background:var(--papel)}
+.diag li{padding:.55rem .8rem;border-top:1px solid var(--borde);overflow-wrap:anywhere}
+.diag li:first-child{border-top:0}
+.diag li.mal{background:var(--coral-claro)}
+.diag li.aviso{background:var(--ambar-claro)}
+.diag-resumen{padding:.8rem 1rem;border-radius:var(--radio);font-weight:600}
+.diag-resumen.listo{background:var(--esmeralda-claro);color:var(--esmeralda-tinta)}
+.diag-resumen.falta{background:var(--ambar-claro);color:var(--ambar-tinta)}
+.diag form{margin-top:1.4rem}
+.diag-nota{color:var(--gris);font-size:.9rem}
