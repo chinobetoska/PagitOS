@@ -57,8 +57,10 @@ class RepositorioSql implements Repositorio {
     public function pendiente(int $deudaId): int {
         return (int)$this->q("SELECT COALESCE(SUM(monto_centavos),0) FROM cobros WHERE deuda_id = ? AND estado = 'pendiente' AND (expira IS NULL OR expira > ?){$this->n()}", [$deudaId, time()])->fetchColumn();
     }
+    // El cobro toma el negocio de su deuda y solo se crea si la deuda es de este negocio.
     public function crearCobro(int $deudaId, int $centavos, string $llave): int {
-        $this->q('INSERT INTO cobros (deuda_id, monto_centavos, idempotency_key, negocio_id) VALUES (?,?,?,?)', [$deudaId, $centavos, $llave, $this->negocio ?? 1]);
+        $s = $this->q('INSERT INTO cobros (deuda_id, monto_centavos, idempotency_key, negocio_id) SELECT id, ?, ?, negocio_id FROM deudas WHERE id = ?' . $this->n(), [$centavos, $llave, $deudaId]);
+        if ($s->rowCount() !== 1) throw new ErrorNegocio('Deuda no encontrada');
         return (int)$this->db->lastInsertId();
     }
     public function cobro(int $id, bool $bloquear = false): ?array {

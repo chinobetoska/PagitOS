@@ -166,9 +166,12 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
             '$or' => [['expira' => null], ['expira' => ['$gt' => time()]]]]), ['projection' => ['monto_centavos' => 1]]);
         return array_sum(array_map(fn($c) => (int)$c['monto_centavos'], $r));
     }
+    // El cobro toma el negocio de su deuda y solo se crea si la deuda es de este negocio.
     public function crearCobro(int $deudaId, int $centavos, string $llave): int {
+        $d = $this->uno('deudas', $this->f(['_id' => $deudaId]), ['negocio_id' => 1]) ?? throw new ErrorNegocio('Deuda no encontrada');
+        $negocioDeuda = (int)($d['negocio_id'] ?? 1);
         $id = $this->siguienteId('cobros');
-        $this->escribir('cobros', fn($b) => $b->insert(['_id' => $id, 'negocio_id' => $this->negocio ?? 1, 'deuda_id' => $deudaId, 'monto_centavos' => $centavos,
+        $this->escribir('cobros', fn($b) => $b->insert(['_id' => $id, 'negocio_id' => $negocioDeuda, 'deuda_id' => $deudaId, 'monto_centavos' => $centavos,
             'estado' => 'preparado', 'referencia' => null, 'qr_imagen' => null, 'expira' => null, 'link_url' => null, 'link_id' => null,
             'idempotency_key' => $llave, 'pago_tardio' => 0, 'creado' => self::ahora()]));
         return $id;

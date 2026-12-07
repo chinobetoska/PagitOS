@@ -33,7 +33,8 @@ function entrarNegocio(Cuentas $cu, array $cfg, string $correo, string $clave): 
         return $cu->negocio((int)$n['id']);
     }
     $legado = (string)($cfg['ui_password_hash'] ?? '');
-    if (!$n && $legado !== '' && password_verify($clave, $legado)
+    $dueno = (string)($cfg['principal_correo'] ?? ''); // si esta definido, solo ese correo reclama el negocio 1
+    if (!$n && $legado !== '' && ($dueno === '' || hash_equals(strtolower(trim($dueno)), $correo)) && password_verify($clave, $legado)
         && $cu->reclamarPrincipal((string)($cfg['negocio'] ?? 'Mi negocio'), $correo, password_hash($clave, PASSWORD_DEFAULT))) {
         return $cu->negocio(1);
     }
@@ -62,8 +63,12 @@ function registrarNegocio(Cuentas $cu, string $nombre, string $correo, string $c
 
 // Cobros reales solo si el servidor no esta en simulado Y el negocio tiene modo 'real'.
 // Los negocios nuevos nacen en 'simulado': su dinero no debe llegar a la cuenta de pey del servidor.
+// Ademas, solo los negocios de PEY_NEGOCIOS_REALES (por defecto el 1, el del equipo) pueden cobrar de verdad:
+// aunque alguien cambie 'modo' en la base, un negocio ajeno no cobra con la cuenta de pey del equipo.
 function negocioSimulado(array $cfg, array $negocio): bool {
-    return !empty($cfg['simulado']) || ($negocio['modo'] ?? 'simulado') !== 'real';
+    $reales = $cfg['negocios_reales'] ?? [1];
+    return !empty($cfg['simulado']) || ($negocio['modo'] ?? 'simulado') !== 'real'
+        || !in_array((int)($negocio['id'] ?? 0), $reales, true);
 }
 
 // Token MCP por negocio: se muestra una sola vez; en la base solo queda su huella sha256.
