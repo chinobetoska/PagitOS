@@ -36,7 +36,7 @@ if ($tipo === 'codi.qr.payment_received') {
     fin(204); // otros eventos se ignoran
 }
 try {
-    $repo = new RepositorioSql(Conexion::abrir($cfg));
+    $repo = Conexion::repositorio($cfg);
     $todos = true;
     foreach ($pagos as [$ref, $tx, $centavos]) $todos = registrarPago($repo, $ref, $tx, $centavos) && $todos;
     fin($todos ? 204 : 404);

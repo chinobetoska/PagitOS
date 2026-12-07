@@ -53,7 +53,7 @@ switch ($m['method']) {
         ok($id, ['tools' => definiciones($sim)]);
     case 'tools/call':
         try {
-            $repo = new RepositorioSql(Conexion::abrir($cfg));
+            $repo = Conexion::repositorio($cfg);
             $r = ejecutar($repo, $sim, (string)($p['name'] ?? ''), (array)($p['arguments'] ?? []));
             ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
         } catch (ErrorNegocio $e) {

@@ -7,11 +7,28 @@
 - `mcp.php`       protocolo MCP
 
 ## Cambiar de base
-En el `.env` cambia `BASE` (mysql, supabase o sqlite). Cambiar el interruptor NO copia datos.
-Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; MongoDB requeriria otro repositorio.
+En el `.env` cambia `BASE` (mysql, supabase, sqlite o mongodb). Cambiar el interruptor NO copia datos.
+Esquemas en `app/esquemas/`. MySQL, Supabase y SQLite usan `RepositorioSql`; MongoDB usa `RepositorioMongo`.
+Las paginas piden el repositorio con `Conexion::repositorio($cfg)` y no saben cual base es.
+
+### MongoDB
+1. Requiere la extension `mongodb` de PHP (Hostinger: hPanel > Avanzado > Configuracion de PHP > Extensiones). No usa Composer.
+2. En el `.env`: `BASE="mongodb"`, `MONGO_URI` (Atlas > Connect > Drivers, `mongodb+srv://...`) y `MONGO_DB` (por defecto `pagitos`).
+   En Atlas > Network Access agrega la IP de salida de tu hosting.
+3. No hay esquema que importar: las colecciones (`deudas`, `cobros`, `pagos`, `contadores`) y los indices se crean solos
+   con la primera deuda. Los ids siguen siendo numeros (contador por coleccion), asi los codigos firmados y la migracion no cambian.
+4. Prueba la conexion: `php app/probar-base.php mongodb` (usa la base `MONGO_DB_prueba` y la borra al terminar).
+
+Transacciones: Atlas (replica set) usa transacciones reales y reintenta si dos pagos chocan.
+En un `mongod` suelto (solo pruebas locales) corre sin transaccion.
 
 ## Exportar datos
 `php app/migrar.php supabase mysql` (esquema creado y tablas vacias en destino).
+Funciona igual con MongoDB de origen o destino: `php app/migrar.php mongodb mysql`.
+
+## Probar la capa de datos
+`php app/probar-base.php [mysql|supabase|sqlite|mongodb]` recorre deuda, cobro, pago, webhook repetido, comprobante y borrado.
+En SQL todo se deshace al final; en MongoDB usa una base temporal.
 
 ## Pantalla web
 `index.php`: requiere `UI_PASSWORD_HASH` en el `.env`.

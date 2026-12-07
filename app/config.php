@@ -3,7 +3,7 @@
 require_once __DIR__ . '/env.php';
 $env = leerEnv(getenv('PAGITOS_ENV') ?: dirname(__DIR__, 2) . '/.env');
 $v = fn(string $k, string $def = ''): string => $env[$k] ?? $def;
-$activa = $v('BASE', 'mysql'); // interruptor: mysql, supabase o sqlite
+$activa = $v('BASE', 'mysql'); // interruptor: mysql, supabase, sqlite o mongodb
 
 $base = fn(string $nombre, string $p) => [
     'on' => $activa === $nombre, 'dsn' => $v("{$p}_DSN"),
@@ -30,5 +30,7 @@ return [
         'mysql'    => $base('mysql', 'DB'),
         'supabase' => $base('supabase', 'SUPABASE'),
         'sqlite'   => $base('sqlite', 'SQLITE'),
+        // MongoDB no usa PDO: MONGO_URI (mongodb+srv://... de Atlas) y MONGO_DB
+        'mongodb'  => ['on' => $activa === 'mongodb', 'uri' => $v('MONGO_URI'), 'db' => $v('MONGO_DB', 'pagitos')],
     ],
 ];

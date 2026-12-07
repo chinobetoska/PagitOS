@@ -72,7 +72,7 @@ if ($dentro) {
             $repo = Demo::abrir($demo);
             if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
         } else {
-            $repo = new RepositorioSql(Conexion::abrir($cfg));
+            $repo = Conexion::repositorio($cfg);
         }
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
