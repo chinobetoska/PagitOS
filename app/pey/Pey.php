@@ -9,7 +9,7 @@ class Pey {
         $h = curl_init(rtrim($this->cfg['url'] ?? 'https://api.pey.mx', '/') . $ruta);
         curl_setopt_array($h, [
             CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
-            CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $this->cfg['api_key'], 'Content-Type: application/json'],
+            CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $this->cfg['api_key'], 'Content-Type: application/json', 'Accept: application/json'],
                 $llave !== null ? ["Idempotency-Key: $llave"] : []),
             CURLOPT_POSTFIELDS => json_encode($cuerpo, JSON_UNESCAPED_UNICODE),
         ]);
@@ -44,6 +44,25 @@ class Pey {
         ], $llave !== null ? "$llave-link" : null);
         if (!is_string($r['url'] ?? null) || !str_starts_with($r['url'], 'https://')) throw new ErrorNegocio('pey no devolvio el link de pago');
         return $r;
+    }
+
+    // Diagnostico de SOLO LECTURA: consulta las transacciones de la llave (GET /transaction/api-key), no crea nada.
+    // Devuelve el codigo HTTP y la hora del servidor de pey (cabecera Date) para revisar el reloj; nunca el cuerpo.
+    public function probarLlave(): array {
+        if (empty($this->cfg['api_key'])) return ['http' => 0, 'fecha' => null, 'error' => 'Falta PEY_API_KEY'];
+        $fecha = null;
+        $h = curl_init(rtrim($this->cfg['url'] ?? 'https://api.pey.mx', '/') . '/transaction/api-key');
+        curl_setopt_array($h, [
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->cfg['api_key'], 'Accept: application/json'],
+            CURLOPT_HEADERFUNCTION => function ($c, $linea) use (&$fecha) {
+                if (stripos($linea, 'date:') === 0) $fecha = strtotime(trim(substr($linea, 5))) ?: null;
+                return strlen($linea);
+            },
+        ]);
+        curl_exec($h);
+        $http = (int)curl_getinfo($h, CURLINFO_RESPONSE_CODE);
+        return ['http' => $http, 'fecha' => $fecha, 'error' => $http === 0 ? curl_error($h) : null];
     }
 
     public static function firmaValida(string $secreto, string $id, string $ts, string $firmas, string $cuerpo): bool {

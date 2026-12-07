@@ -420,7 +420,7 @@ function procesarWebhook(string $secreto, array $cab, string $cuerpo, callable $
         if (!is_string($p['codiQrId'] ?? null) || !is_string($p['transactionId'] ?? null) || !is_numeric($monto) || $monto <= 0) return $malo();
         $pagos[] = [$p['codiQrId'], $p['transactionId'], (int)round($monto * 100)];
     } elseif ($tipo === 'payment_link.status_updated') {
-        if (($p['status'] ?? '') !== 'PAID') return 204; // PROCESSING y PARTIAL no abonan
+        if (!is_string($p['status'] ?? null) || strtoupper($p['status']) !== 'PAID') return 204; // PROCESSING y PARTIAL no abonan
         if (!is_string($p['paymentLinkId'] ?? null) || !is_array($p['transactions'] ?? null)) return $malo();
         foreach ($p['transactions'] as $t) {
             // Se abona el monto base: el total incluye la comision que paga el cliente

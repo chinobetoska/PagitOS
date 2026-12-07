@@ -63,6 +63,7 @@ Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITO
 
 ## Despliegue (Hostinger)
 Guia paso a paso, con el primer cobro real: `DESPLIEGUE.md`.
+Antes y después del primer cobro real con pey: `PEY-CHECKLIST.md` y la página `/diagnostico.php`.
 1. Conecta el repo por Git.
 2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
 3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql`, `mysql-link.sql`, `mysql-link-id.sql`, `mysql-resiliencia.sql` y `mysql-bitacora.sql`.
