@@ -25,7 +25,7 @@ return [
     // Negocios que pueden cobrar de verdad con la PEY_API_KEY del servidor (ids separados por coma). El reglamento
     // prohibe cobrar a favor de terceros: deja solo el negocio del equipo hasta que cada negocio tenga su propia llave.
     'negocios_reales'  => array_values(array_filter(array_map('intval', explode(',', $v('PEY_NEGOCIOS_REALES', '1'))))),
-    'principal_correo' => $v('PRINCIPAL_CORREO'), // correo del dueno: solo el puede reclamar el negocio 1
+    'principal_correo' => correoEnv($v('PRINCIPAL_CORREO')), 'principal_correo_crudo' => $v('PRINCIPAL_CORREO'), // correo del dueno: solo el puede reclamar el negocio 1
     'pey' => [
         'url'            => $v('PEY_URL', 'https://api.pey.mx'),
         'api_key'        => $v('PEY_API_KEY'),

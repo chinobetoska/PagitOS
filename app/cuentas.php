@@ -33,8 +33,11 @@ function entrarNegocio(Cuentas $cu, array $cfg, string $correo, string $clave): 
         return $cu->negocio((int)$n['id']);
     }
     $legado = (string)($cfg['ui_password_hash'] ?? '');
-    $dueno = (string)($cfg['principal_correo'] ?? ''); // si esta definido, solo ese correo reclama el negocio 1
-    if (!$n && $legado !== '' && ($dueno === '' || hash_equals(strtolower(trim($dueno)), $correo)) && password_verify($clave, $legado)
+    // Si PRINCIPAL_CORREO esta definido, solo ese correo reclama el negocio 1. Si esta escrito pero no se lee como
+    // correo (config.php lo deja en ''), nadie lo reclama: un .env mal escrito nunca abre la puerta.
+    $dueno = (string)($cfg['principal_correo'] ?? '');
+    $duenoEscrito = trim((string)($cfg['principal_correo_crudo'] ?? $dueno)) !== '';
+    if (!$n && $legado !== '' && (!$duenoEscrito || ($dueno !== '' && hash_equals(strtolower(trim($dueno)), $correo))) && password_verify($clave, $legado)
         && $cu->reclamarPrincipal((string)($cfg['negocio'] ?? 'Mi negocio'), $correo, password_hash($clave, PASSWORD_DEFAULT))) {
         return $cu->negocio(1);
     }
