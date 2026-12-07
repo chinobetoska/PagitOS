@@ -42,3 +42,7 @@ a.boton{display:block;padding:13px;border-radius:10px;background:#1f8f4e;color:#
 .recibo dt{color:var(--gris)}.recibo dd{margin:0;text-align:right;word-break:break-all}
 .sello{display:inline-block;padding:4px 12px;border-radius:99px;background:#c8f2d6;font-weight:600}
 @media print{header,.noimprimir{display:none}body{background:#fff}section{box-shadow:none}}
+.menu{display:flex;gap:14px;align-items:center;font-size:.95rem}
+.menu a{color:#fff}
+.liga.peligro-txt{color:#b42318}
+code{background:#f0f1f5;padding:1px 5px;border-radius:5px;font-size:.85em}

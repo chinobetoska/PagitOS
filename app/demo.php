@@ -30,17 +30,18 @@ class Demo {
         if (self::limpiar() >= self::MAXIMO) throw new ErrorNegocio('El demo está muy solicitado, intenta en unos minutos');
         $id = bin2hex(random_bytes(8));
         $db = self::pdo(self::ruta($id));
-        foreach (['sqlite', 'sqlite-pey', 'sqlite-link', 'sqlite-link-id'] as $e) {
+        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id'] as $e) {
             $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
         }
-        self::sembrar(new RepositorioSql($db), $db);
+        $db->prepare("UPDATE negocios SET nombre = ?, correo = 'demo@pagitos.local' WHERE id = 1")->execute([self::NEGOCIO]);
+        self::sembrar(new RepositorioSql($db, 1), $db);
         return $id;
     }
 
     public static function abrir(?string $id): ?RepositorioSql {
         if (!self::valido($id) || !is_file($r = self::ruta($id))) return null;
         @touch($r); // sigue vivo mientras se use
-        return new RepositorioSql(self::pdo($r));
+        return new RepositorioSql(self::pdo($r), 1);
     }
 
     public static function borrar(?string $id): void {

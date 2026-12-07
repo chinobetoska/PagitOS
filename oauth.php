@@ -1,6 +1,10 @@
 <?php
 // Endpoints OAuth para conectar PagitOS a Claude (celular y web): metadatos, registro, autorizar y token.
 // Las rutas limpias (/oauth/authorize, /.well-known/...) llegan aqui por .htaccess.
+require __DIR__ . '/app/conexion/Conexion.php';
+require __DIR__ . '/app/datos/CuentasSql.php';
+require __DIR__ . '/app/tools.php';
+require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/oauth.php';
 
@@ -91,7 +95,7 @@ if (str_ends_with($path, '/oauth/register')) {
     ]);
 }
 
-// ---------- Autorizar: aqui entras con tu clave de PagitOS ----------
+// ---------- Autorizar: aqui entras con el correo y la clave de tu negocio ----------
 if (str_ends_with($path, '/oauth/authorize')) {
     $src = $metodo === 'POST' ? $_POST : $_GET;
     $s = fn(string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
@@ -117,18 +121,16 @@ if (str_ends_with($path, '/oauth/authorize')) {
     $aviso = '';
     if ($metodo === 'POST') {
         if ($s('decision') === 'cancelar') volver($ru, ['error' => 'access_denied', 'state' => $estado]);
-        if (empty($cfg['ui_password_hash'])) {
-            $aviso = 'Falta UI_PASSWORD_HASH en el .env del servidor.';
-        } elseif (claveBloqueada()) {
-            $aviso = 'Demasiados intentos. Espera 15 minutos.';
-        } elseif (password_verify($s('clave'), $cfg['ui_password_hash'])) {
-            claveOk();
-            $code = oauthFirmar($cfg, 'cod', ['ci' => $cid, 'ru' => $ru, 'cc' => $cc], 300);
+        try {
+            $n = entrarNegocio(new CuentasSql(Conexion::abrir($cfg)), $cfg, $s('correo'), $s('clave'));
+            // El codigo y los tokens llevan el negocio: Claude solo vera sus deudas y cobros
+            $code = oauthFirmar($cfg, 'cod', ['ci' => $cid, 'ru' => $ru, 'cc' => $cc, 'ng' => (int)$n['id']], 300);
             volver($ru, ['code' => $code, 'state' => $estado]);
-        } else {
-            claveFallo();
-            sleep(2);
-            $aviso = 'Clave incorrecta.';
+        } catch (ErrorNegocio $x) {
+            $aviso = $x->getMessage();
+        } catch (Throwable $x) {
+            error_log('oauth: ' . $x->getMessage());
+            $aviso = 'No se pudo conectar con la base de datos.';
         }
     }
 
@@ -136,12 +138,13 @@ if (str_ends_with($path, '/oauth/authorize')) {
     $host = (string)parse_url($ru, PHP_URL_HOST);
     pagina('Conectar PagitOS',
         '<h1>Conectar PagitOS</h1>'
-        . '<p><b>' . e($cli['n']) . '</b> (' . e($host) . ') quiere conectarse a <b>' . e($cfg['negocio'] ?? 'tu negocio') . '</b>.</p>'
+        . '<p><b>' . e($cli['n']) . '</b> (' . e($host) . ') quiere conectarse a tu negocio en PagitOS.</p>'
         . '<p class="m">Podrá consultar y registrar deudas y preparar cobros. Los cobros reales se confirman solo en la pantalla de PagitOS.</p>'
         . ($aviso ? '<p class="x">' . e($aviso) . '</p>' : '')
         . '<form method="post" action="' . e($base) . '/oauth/authorize" autocomplete="off">'
         . '<input type="hidden" name="req" value="' . e($req) . '">'
-        . '<input type="password" name="clave" placeholder="Tu clave de PagitOS" required autofocus>'
+        . '<input type="email" name="correo" placeholder="Correo de tu negocio" required autofocus autocomplete="email">'
+        . '<input type="password" name="clave" placeholder="Tu clave de PagitOS" required autocomplete="current-password">'
         . '<button type="submit" name="decision" value="permitir">Permitir</button>'
         . '<button type="submit" name="decision" value="cancelar" class="s" formnovalidate>Cancelar</button>'
         . '</form>');
@@ -169,11 +172,12 @@ if (str_ends_with($path, '/oauth/token')) {
         oerr('unsupported_grant_type', 'Solo authorization_code y refresh_token');
     }
 
+    $ng = (int)($c['ng'] ?? 1); // refresh de antes de multinegocio: negocio principal
     json_out(200, [
-        'access_token' => oauthFirmar($cfg, 'acc', ['ci' => $cid], 3600),
+        'access_token' => oauthFirmar($cfg, 'acc', ['ci' => $cid, 'ng' => $ng], 3600),
         'token_type' => 'Bearer',
         'expires_in' => 3600,
-        'refresh_token' => oauthFirmar($cfg, 'ref', ['ci' => $cid], 60 * 86400),
+        'refresh_token' => oauthFirmar($cfg, 'ref', ['ci' => $cid, 'ng' => $ng], 60 * 86400),
         'scope' => 'pagitos',
     ]);
 }
