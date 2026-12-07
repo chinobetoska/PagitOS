@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1f44">
 <title>PagitOS</title>
-<link rel="stylesheet" href="assets/estilo.css">
+<link rel="stylesheet" href="assets/estilo.css?v=2">
 </head>
 <body>
-<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio">· <?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><a href="index.php?claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
+<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><a href="index.php?claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
 <?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
 <main>

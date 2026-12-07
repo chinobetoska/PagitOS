@@ -41,7 +41,7 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Comprobante de pago · <?= e($negocio) ?></title>
-<link rel="stylesheet" href="assets/estilo.css">
+<link rel="stylesheet" href="assets/estilo.css?v=2">
 </head>
 <body>
 <header><b>🦎 PagitOS</b></header>
