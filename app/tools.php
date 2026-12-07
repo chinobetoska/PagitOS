@@ -295,6 +295,17 @@ function buscarDeudas(Repositorio $repo, array $a): array {
     return ['filtro' => ['cliente' => $cliente, 'estado' => $estado, 'monto_minimo_centavos' => $min], 'total' => count($deudas), 'deudas' => $deudas];
 }
 
+// Filtros de la pantalla de cobranza (clave => etiqueta). 'activas' = todo lo que aun tiene saldo.
+const FILTROS_COBRANZA = ['activas' => 'Por cobrar', 'pendiente' => 'Pendiente', 'parcial' => 'Parcial',
+    'reserva' => 'Con reserva', 'liquidada' => 'Liquidada', 'todas' => 'Todas'];
+// Tipo de una deuda tal como la devuelve buscarDeudas(). Prioridad: liquidada > reserva > parcial > pendiente.
+// 'reserva' = hay saldo apartado en un cobro vigente (pendiente y sin vencer: misma regla que disponible()).
+function tipoDeuda(array $d): string {
+    if ($d['saldo_centavos'] <= 0) return 'liquidada';
+    if ($d['apartado_centavos'] > 0) return 'reserva';
+    return $d['saldo_centavos'] < $d['monto_original_centavos'] ? 'parcial' : 'pendiente';
+}
+
 function resumenCobranza(Repositorio $repo): array {
     $cero = ['cobros' => 0, 'total_centavos' => 0];
     $tot = ['pagado' => $cero, 'pendiente' => $cero, 'preparado' => $cero, 'por_cobrar' => $cero];
@@ -355,7 +366,11 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
                     if (cobroVigente($c)) return; // doble clic: ya estaba confirmado
                     if ($m > $libre) throw new ErrorNegocio('El monto supera el saldo disponible');
                     $listo = $repo->cambiarEstado($id, 'preparado', 'pendiente', "SIM-$id");
-                    if ($listo) auditar($repo, 'cobro_confirmado', $id, $d, 'preparado', 'pendiente', $m, ['referencia' => "SIM-$id", 'simulado' => true]);
+                    if ($listo) {
+                        // Misma vigencia que un QR real (10 min): hay cuenta regresiva y la reserva se libera sola al vencer
+                        $repo->expirar($id, $vence = time() + SEGUNDOS_QR);
+                        auditar($repo, 'cobro_confirmado', $id, $d, 'preparado', 'pendiente', $m, ['referencia' => "SIM-$id", 'simulado' => true, 'vence' => $vence]);
+                    }
                 } else {
                     $listo = $repo->cambiarEstado($id, 'pendiente', 'pagado');
                     if ($listo) {

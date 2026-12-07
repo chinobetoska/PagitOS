@@ -232,6 +232,83 @@ section.centro:not(.cobro) .aviso{background:var(--ambar-claro);border-color:#f5
 .recibo .folio-num{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.04em}
 .recibo .pie{margin:14px 0 0;font-size:.74rem;color:var(--gris)}
 .solo-imprimir{display:none}
+.liquidacion{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0 0}
+.liquidacion p{margin:0}
+.liquidacion .sello{font-size:.95rem}
+.liquidacion .restante{font-size:1.02rem;color:var(--esmeralda-tinta)}
+.liquidacion.debe .restante{color:var(--ambar-tinta)}
+.liquidacion.debe .restante b{font-size:1.25rem}
+.aviso-tardio{margin:14px 0 0;padding:10px 12px;border-radius:12px;border:1px solid #f5d28a;background:var(--ambar-claro);color:var(--ambar-tinta);font-size:.9rem;text-align:left}
+.acciones-recibo{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 0}
+.acciones-recibo button{flex:1 1 140px;margin:0}
+
+/* ===== Seguimiento en vivo y bitacora ===== */
+.saldo-vivo{margin:6px 0 0;color:var(--gris);font-size:.92rem}
+.saldo-vivo b{color:var(--tinta);font-variant-numeric:tabular-nums}
+/* Barra de seguimiento: punto de estado + texto + boton Pausar/Seguir (legible sobre la tarjeta blanca) */
+.seguimiento{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 10px;margin:10px auto 0;padding:7px 8px 7px 14px;max-width:420px;
+  border:1px solid var(--indigo-borde);border-radius:99px;background:var(--indigo-claro);color:var(--indigo-hondo);font-size:.84rem;font-weight:600}
+.seguimiento .vivo{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--esmeralda-vivo);box-shadow:0 0 0 0 #10b98166;animation:onda-verde 1.6s infinite}
+.seguimiento-texto{flex:1 1 auto;min-width:0;text-align:left;font-variant-numeric:tabular-nums}
+.boton-seguimiento{flex:0 0 auto;width:auto;margin:0;padding:6px 16px;border-radius:99px;border:1.5px solid var(--indigo);background:var(--papel);color:var(--indigo-hondo);
+  font-size:.84rem;font-weight:700;line-height:1.2;box-shadow:none;cursor:pointer}
+.boton-seguimiento:hover{background:var(--indigo);color:#fff;filter:none}
+.boton-seguimiento[aria-pressed=true]{background:var(--indigo);color:#fff}
+.boton-seguimiento[aria-pressed=true]:hover{filter:brightness(1.1)}
+.seguimiento[data-modo=pausa]{background:#f4f5fa;border-color:var(--borde-fuerte);color:var(--tinta-2)}
+.seguimiento[data-modo=pausa] .vivo{background:var(--gris);animation:none}
+.seguimiento[data-modo=lento]{background:var(--ambar-claro);border-color:#f5d28a;color:var(--ambar-tinta)}
+.seguimiento[data-modo=lento] .vivo{background:var(--ambar-vivo);animation:none}
+.seguimiento[data-modo=error]{background:var(--coral-claro);border-color:#fbb6c6;color:var(--coral-tinta)}
+.seguimiento[data-modo=error] .vivo{background:var(--coral);animation:latido 1s infinite}
+.seguimiento[data-modo=fin]{background:var(--esmeralda-claro);border-color:#9fe5c6;color:var(--esmeralda-tinta)}
+.seguimiento[data-modo=fin] .vivo{background:var(--esmeralda);animation:none}
+@keyframes onda-verde{0%{box-shadow:0 0 0 0 #10b98166}70%{box-shadow:0 0 0 7px #10b98100}100%{box-shadow:0 0 0 0 #10b98100}}
+.estado.tardio{box-shadow:inset 0 0 0 1px var(--ambar)}
+small.tardio{color:var(--ambar-tinta);font-weight:600}
+.bitacora{margin:18px 0 4px;text-align:left;border:1px solid var(--borde);border-radius:14px;background:#f8f9ff}
+.bitacora summary{cursor:pointer;padding:10px 14px;font-weight:700;color:var(--indigo-hondo)}
+.bitacora[open] summary{border-bottom:1px solid var(--borde)}
+.bitacora [data-bitacora-lista]{padding:10px 14px}
+.bitacora [aria-busy=true]{opacity:.6}
+.resumen-bitacora{margin:0 0 10px;font-size:.88rem;color:var(--tinta-2)}
+.linea-tiempo{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--borde-fuerte)}
+.linea-tiempo li{position:relative;margin:0 0 12px;padding-left:4px}
+.linea-tiempo li::before{content:"";position:absolute;left:-25px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--indigo);box-shadow:0 0 0 3px #f8f9ff}
+.linea-tiempo li.bien::before{background:var(--esmeralda)}
+.linea-tiempo li.alerta::before{background:var(--ambar-vivo)}
+.linea-tiempo li.mal::before{background:var(--coral)}
+.linea-tiempo p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:0;font-size:.9rem}
+.linea-tiempo time{color:var(--gris);font-size:.78rem;font-variant-numeric:tabular-nums}
+.linea-tiempo small{display:block;color:var(--tinta-2);font-size:.8rem}
+
+/* ===== Cobranza: filtros ===== */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;border:1px solid var(--borde-fuerte);background:var(--papel);color:var(--tinta-2);font-size:.82rem;font-weight:600;text-decoration:none}
+.chip small{padding:0 6px;border-radius:99px;background:var(--indigo-claro);color:var(--indigo-hondo);font-size:.72rem}
+.chip.activo{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.chip.activo small{background:#ffffff33;color:#fff}
+.chip:focus-visible{outline:none;box-shadow:var(--foco)}
+.badge-tipo{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:99px;font-size:.7rem;font-weight:700;letter-spacing:.02em;border:1px solid transparent}
+.badge-tipo.pendiente{background:var(--indigo-claro);color:var(--indigo-hondo)}
+.badge-tipo.parcial{background:var(--ambar-claro);color:var(--ambar-tinta);border-color:#f5d28a}
+.badge-tipo.reserva{background:#fff;color:var(--ambar-tinta);border-color:var(--ambar-vivo);border-style:dashed}
+.badge-tipo.liquidada{background:var(--esmeralda-claro);color:var(--esmeralda-tinta)}
+.de-total{color:var(--gris);font-weight:500}
+.apartado{margin:4px 0;color:var(--ambar-tinta)}
+
+/* ===== Laboratorio de casos borde (solo demo) ===== */
+.laboratorio{border:2px dashed var(--ambar-vivo);background:linear-gradient(180deg,#fffbeb,var(--ambar-claro))}
+.laboratorio h2,.laboratorio>p{color:var(--ambar-tinta)}
+.laboratorio .caso{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0 0}
+.laboratorio .caso button{flex:0 0 auto;margin:0}
+.laboratorio .caso small{flex:1 1 180px;color:var(--ambar-tinta)}
+.resultado-caso{margin:0 0 16px;padding:12px 14px;border:2px dashed var(--ambar-vivo);border-radius:14px;background:#fffbeb;text-align:left;font-size:.9rem;color:var(--ambar-tinta)}
+.resultado-caso p{margin:0 0 8px}
+.datos-caso{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 8px}
+.datos-caso dt{color:var(--gris)}
+.datos-caso dd{margin:0;font-weight:650;color:var(--tinta)}
+.sueltos{margin:0 0 8px;padding-left:18px}
 
 /* ===== Animaciones ===== */
 @keyframes latido{50%{opacity:.45}}
@@ -258,7 +335,14 @@ section.centro:not(.cobro) .aviso{background:var(--ambar-claro);border-color:#f5
   main{padding:0;max-width:420px}
   section{box-shadow:none}
   .sim{background:#fff;border:1px dashed var(--ambar)}
-  .recibo{border:1px solid var(--borde-fuerte)}
-  .recibo .tope .ok{animation:none}
+  .recibo{border:1px solid var(--borde-fuerte);border-radius:0;break-inside:avoid;page-break-inside:avoid}
+  .recibo .tope{background:#fff;color:var(--tinta);border-bottom:2px solid var(--tinta)}
+  .recibo .tope h1{color:var(--tinta)}
+  .recibo .tope .ok{animation:none;box-shadow:none;border:2px solid var(--tinta);color:var(--tinta)}
+  .recibo .cuerpo::before{display:none}
+  .recibo .sello,.aviso-tardio{background:#fff!important;color:var(--tinta)!important;border:1px solid var(--tinta)!important}
+  .liquidacion .restante{color:var(--tinta)!important}
+  .acciones-recibo,button,.boton{display:none!important}
+  a{color:inherit;text-decoration:none}
   .solo-imprimir{display:block}
 }

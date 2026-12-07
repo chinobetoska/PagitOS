@@ -6,6 +6,7 @@ require __DIR__ . '/app/tools.php';
 require __DIR__ . '/app/pey/Pey.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
+require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -84,6 +85,8 @@ if ($demo) $sim = true; // el demo jamas cobra de verdad
 $llave = (string)($cfg['app_key'] ?? '');
 $borrar = null; $cancelar = null;
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
+$q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
+$caso = null; // resultado del ultimo caso borde (solo demo), se muestra una sola vez
 if ($dentro) {
     try {
         if ($demo) {
@@ -112,7 +115,11 @@ if ($dentro) {
         }
         if ($api) {
             $c = cobro($repo, cobroDeCodigo($str($_GET, 'estado'), $llave));
-            json(200, estadoCobroJson($cfg, $c, $demo, $negocio));
+            $qrFin = $c['estado'] === 'pendiente' ? qrVence($c) : null;
+            json(200, estadoCobroJson($cfg, $c, $demo, $negocio) + [
+                'qr_segundos_restantes' => $qrFin !== null ? max(0, $qrFin - time()) : null,
+                'monto_centavos' => (int)$c['monto_centavos'],
+            ]);
         }
         // Deep link del asistente (MCP): solo cobros de la base real. El demo nunca abre estos enlaces.
         if (!$post && isset($_GET['aprobar'])) {
@@ -149,6 +156,12 @@ if ($dentro) {
                 ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => cobroDeCodigo($str($_POST, 'cobro_id'), $llave)], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? ''), 'app_key' => $llave]));
                 ir('?cobro=' . rawurlencode($str($_POST, 'cobro_id')));
             }
+            if ($accion === 'caso_borde') { // laboratorio de casos borde: SOLO en el demo (base SQLite propia, siempre simulada)
+                if (!$demo) throw new ErrorNegocio('Los casos de prueba solo están disponibles en el demo');
+                $r = ejecutarCasoBorde($repo, $str($_POST, 'caso'));
+                $_SESSION['caso'] = $r;
+                ir('?cobro=' . codigoCobro((int)$r['cobro_id'], $llave) . '&traza=1');
+            }
             ir();
         }
         if (isset($_GET['borrar'])) {
@@ -163,10 +176,26 @@ if ($dentro) {
             $cobro['codigo'] = codigoCobro((int)$cobro['cobro_id'], $llave);
             $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
             if ($cobro['estado'] === 'pagado') $cobro['recibo'] = urlRecibo($cfg, (int)$cobro['cobro_id'], $demo);
+            if ($demo && is_array($_SESSION['caso'] ?? null) && (int)$_SESSION['caso']['cobro_id'] === (int)$cobro['cobro_id']) $caso = $_SESSION['caso'];
+            unset($_SESSION['caso']);
         } else {
-            $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
-            foreach ($deudas as &$d) $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);
+            // Cobranza con filtros: misma consulta de solo lectura que usa el asistente (saldo, apartado vigente y disponible)
+            $q = substr(trim($str($_GET, 'q')), 0, 100);
+            $filtro = $str($_GET, 'f');
+            if (!isset(FILTROS_COBRANZA[$filtro])) $filtro = 'activas';
+            // Ambas consultas siempre: los chips muestran el conteo de cada estado aunque el filtro activo sea otro
+            $lista = array_merge(buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'], buscarDeudas($repo, ['estado' => 'liquidadas'])['deudas']);
+            if ($q !== '') $lista = array_values(array_filter($lista, fn(array $d): bool => stripos($d['cliente'], $q) !== false || stripos($d['concepto'], $q) !== false));
+            $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
+            foreach ($lista as &$d) {
+                $d['tipo'] = tipoDeuda($d);
+                $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);
+                $conteo[$d['tipo']]++;
+                if ($d['tipo'] !== 'liquidada') $conteo['activas']++;
+                $conteo['todas']++;
+            }
             unset($d);
+            $deudas = array_values(array_filter($lista, fn(array $d): bool => $filtro === 'todas' || ($filtro === 'activas' ? $d['tipo'] !== 'liquidada' : $d['tipo'] === $filtro)));
             $recientes = $repo->cobrosRecientes();
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);

@@ -18,13 +18,15 @@ $cfg = require $ruta;
 
 $g = fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
 $demo = $g('d') !== '' ? $g('d') : null;
-$r = null; $error = null;
+$r = null; $error = null; $tardio = false; $enlace = '';
 try {
     if ($demo !== null && !Demo::valido($demo)) throw new ErrorNegocio('No encontrado');
     $id = idDeCodigo(tipoRecibo($demo), $g('c'), (string)($cfg['app_key'] ?? ''));
     $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : new RepositorioSql(Conexion::abrir($cfg));
     $r = $repo->recibo($id) ?? throw new ErrorNegocio('No encontrado');
     if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio('Este cobro todavía no tiene un pago registrado');
+    $tardio = (int)(cobro($repo, $id)['pago_tardio'] ?? 0) === 1; // el pago llego despues de vencer o cancelarse el cobro
+    $enlace = urlRecibo($cfg, $id, $demo);
 } catch (ErrorNegocio $x) {
     http_response_code(404); $error = $x->getMessage() === 'No encontrado' ? 'No encontramos este comprobante. Revisa que el link esté completo.' : $x->getMessage();
 } catch (Throwable $x) {
@@ -52,7 +54,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <meta property="og:title" content="<?= e($ogTitulo) ?>">
 <meta property="og:description" content="<?= e($ogDesc) ?>">
 <meta name="theme-color" content="<?= $r ? '#059669' : '#1e1b6e' ?>">
-<link rel="stylesheet" href="assets/estilo.css">
+<link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 </head>
 <body>
 <header><b>🦎 PagitOS</b><small class="negocio">Comprobante digital</small></header>
@@ -72,7 +74,11 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <div class="cuerpo">
       <p class="etiqueta-monto">Monto pagado</p>
       <div class="monto"><?= $cifra($r['pagado_centavos']) ?></div>
-      <p><span class="sello<?= $debe ? ' debe' : '' ?>"><?= $debe ? 'Saldo pendiente: ' . pesos($r['saldo_centavos']) : '✓ Cuenta liquidada' ?></span></p>
+      <div class="liquidacion<?= $debe ? ' debe' : '' ?>">
+        <p class="sello<?= $debe ? ' debe' : '' ?>"><?= $debe ? 'Abono parcial' : '✓ Cuenta liquidada' ?></p>
+        <p class="restante"><?= $debe ? 'Saldo restante: <b>' . pesos($r['saldo_centavos']) . '</b>' : 'No queda saldo pendiente' ?></p>
+      </div>
+      <?php if ($tardio): ?><p class="aviso-tardio"><b>Pago tardío.</b> Se recibió después de que el cobro venció o se canceló; el monto se abonó igual a la cuenta.</p><?php endif ?>
       <dl class="desglose">
         <?php if ((int)$r['monto_centavos'] > 0 && (int)$r['monto_centavos'] !== (int)$r['pagado_centavos']): ?><div><dt>Monto del cobro</dt><dd><?= pesos($r['monto_centavos']) ?></dd></div><?php endif ?>
         <div><dt>Pagado en este comprobante</dt><dd><?= pesos($r['pagado_centavos']) ?></dd></div>
@@ -83,16 +89,22 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
         <dt>Concepto</dt><dd><?= e($r['concepto']) ?></dd>
         <dt>Fecha</dt><dd><?= e(fechaMx($r['pagado_en'])) ?></dd>
         <dt>Folio</dt><dd class="folio-num"><?= e($folio) ?></dd>
+        <dt>Estado</dt><dd><?= $debe ? 'Abono parcial' : 'Liquidada' ?><?= $tardio ? ' · pago tardío' : '' ?></dd>
         <dt>Forma de pago</dt><dd>CoDi / transferencia (pey)</dd>
         <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
       </dl>
-      <button type="button" class="sec noimprimir" data-imprimir>Guardar o imprimir</button>
+      <div class="acciones-recibo noimprimir">
+        <button type="button" class="sec" data-copiar="<?= e($folio) ?>" data-copiar-que="el folio">Copiar folio</button>
+        <button type="button" class="sec" data-copiar="<?= e($enlace) ?>" data-copiar-que="el enlace">Copiar enlace</button>
+        <button type="button" class="sec" data-imprimir>Guardar o imprimir</button>
+      </div>
       <p class="pie">Comprobante emitido por PagitOS. No es un comprobante fiscal (CFDI).</p>
       <p class="pie solo-imprimir">Consultado el <?= e(fechaMx(gmdate('Y-m-d H:i:s'))) ?></p>
     </div>
   </section>
 <?php endif ?>
 </main>
-<script src="assets/recibo.js" defer></script>
+<script src="<?= e(asset('copiar.js')) ?>" defer></script>
+<script src="<?= e(asset('recibo.js')) ?>" defer></script>
 </body>
 </html>

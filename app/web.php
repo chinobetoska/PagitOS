@@ -2,6 +2,12 @@
 // Ayudas para las paginas web (index.php y recibo.php).
 function e($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function pesos($c): string { return '$' . number_format($c / 100, 2); }
+// Ruta de un archivo de assets/ con su version (fecha de modificacion): tras cada cambio el navegador
+// descarga el JS/CSS nuevo en lugar de usar el que tenia en cache.
+function asset(string $archivo): string {
+    $v = @filemtime(__DIR__ . '/../assets/' . $archivo);
+    return 'assets/' . $archivo . ($v ? '?v=' . $v : '');
+}
 
 // https://tu-dominio sin diagonal final. Usa APP_URL; si falta, la deduce de la peticion.
 function urlBase(array $cfg): string {
