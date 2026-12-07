@@ -3,21 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1f44">
 <title>PagitOS</title>
-<link rel="stylesheet" href="assets/estilo.css">
+<link rel="stylesheet" href="assets/estilo.css?v=2">
 </head>
 <body>
-<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio">· <?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form><?php endif ?></header>
+<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><a href="index.php?claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
 <?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
 <main>
 <?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif ?>
-<?php if (!$dentro): ?>
+<?php if ($registro): ?>
+  <section><h1>Registra tu negocio</h1>
+  <p><small>Gratis. Cada negocio ve solo sus propias deudas y cobros.</small></p>
+  <form method="post"><?= campo('registro') ?>
+    <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" placeholder="Abarrotes Lupita"></label>
+    <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email"></label>
+    <label>Clave (mínimo 8 caracteres)<input type="password" name="clave" minlength="8" required autocomplete="new-password"></label>
+    <button>Crear mi cuenta</button>
+  </form>
+  <p><small>Tu negocio empieza en modo de prueba: puedes registrar deudas y simular cobros sin mover dinero real.</small></p>
+  <p class="centro"><a href="index.php">Ya tengo cuenta, entrar</a></p></section>
+<?php elseif (!$dentro): ?>
   <section><h1>Entrar</h1>
   <form method="post"><?= campo('entrar') ?>
+    <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email"></label>
     <label>Clave<input type="password" name="clave" required autocomplete="current-password"></label>
     <button>Entrar</button>
-  </form></section>
+  </form>
+  <?php if (!empty($cfg['registro'])): ?><p class="centro">¿Tienes un negocio? <a href="index.php?registro">Regístralo gratis</a></p><?php endif ?></section>
   <?php if (!empty($cfg['demo'])): ?><section class="centro">
     <h2>¿Eres juez o quieres conocerlo?</h2>
     <p>Entra a una tiendita de ejemplo con clientes y deudas ya cargados. Sin registro y sin dinero real.</p>
@@ -25,6 +39,25 @@
   </section><?php endif ?>
 <?php elseif ($fatal): ?>
   <p class="aviso"><?= e($fatal) ?></p>
+<?php elseif ($claude): ?>
+  <section><h2>Conectar con Claude</h2>
+  <?php if ($demo): ?><p>En el demo no se crean tokens. Con tu propia cuenta puedes conectar PagitOS a Claude para registrar deudas y preparar cobros platicando.</p>
+  <?php else: ?>
+    <p><b>Claude en el navegador o el celular:</b> en Configuración → Conectores agrega un conector personalizado con esta URL y entra con tu correo y clave.</p>
+    <p class="enlace"><b><?= e(urlBase($cfg)) ?>/mcp.php</b></p>
+    <button type="button" class="sec" data-copiar="<?= e(urlBase($cfg) . '/mcp.php') ?>">Copiar URL</button>
+    <hr>
+    <p><b>Claude Code u otros clientes:</b> crea un token y úsalo como <code>Authorization: Bearer TOKEN</code>.</p>
+    <?php if ($tokenNuevo): ?><p class="aviso enlace"><b><?= e($tokenNuevo) ?></b></p>
+      <button type="button" class="sec" data-copiar="<?= e($tokenNuevo) ?>">Copiar token</button><?php endif ?>
+    <form method="post" class="fila"><?= campo('token_crear') ?><input name="nombre" maxlength="100" placeholder="Nombre, ej. Claude Code" aria-label="Nombre del token"><button>Crear token</button></form>
+    <?php foreach ($tokens as $t): ?>
+      <article class="linea"><span><?= e($t['nombre']) ?><br><small>Creado <?= e(fechaMx($t['creado'])) ?><?= $t['ultimo_uso'] ? ' · usado ' . e(fechaMx($t['ultimo_uso'])) : ' · sin usar' ?></small></span>
+        <form method="post"><?= campo('token_revocar', ['token_id' => $t['id']]) ?><button class="liga peligro-txt">Revocar</button></form></article>
+    <?php endforeach ?>
+    <?php if (!$tokens): ?><p class="vacio">No tienes tokens activos.</p><?php endif ?>
+  <?php endif ?>
+  <p><a href="index.php">← Volver</a></p></section>
 <?php elseif ($borrar): ?>
   <section class="centro">
     <h2>¿Borrar esta deuda?</h2>

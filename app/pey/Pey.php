@@ -26,7 +26,8 @@ class Pey {
         return $this->llamar('/codi/qr', [
             'amount' => round($centavos / 100, 2), 'concept' => $c[0] ?? 'Cobro',
             'expiration' => $segundos, 'numRef' => (string)($cobroId % 10000000),
-            'generateImage' => false, // el QR se dibuja en el navegador con qrString 'metadata' => ['cobroId' => (string)$cobroId],
+            'generateImage' => false, // el QR se dibuja en el navegador con qrString
+            'metadata' => ['cobroId' => (string)$cobroId],
         ]);
     }
 

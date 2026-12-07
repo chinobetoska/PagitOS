@@ -30,5 +30,10 @@ return [
             'user' => null,
             'pass' => null,
         ],
+        'mongodb' => [ // requiere la extension mongodb de PHP; URI de Atlas > Connect > Drivers
+            'on'  => false,
+            'uri' => 'mongodb+srv://USUARIO:PASSWORD@TU_CLUSTER.mongodb.net/?retryWrites=true&w=majority',
+            'db'  => 'pagitos',
+        ],
     ],
 ];

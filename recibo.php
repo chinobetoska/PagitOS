@@ -22,7 +22,7 @@ $r = null; $error = null;
 try {
     if ($demo !== null && !Demo::valido($demo)) throw new ErrorNegocio('No encontrado');
     $id = idDeCodigo(tipoRecibo($demo), $g('c'), (string)($cfg['app_key'] ?? ''));
-    $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : new RepositorioSql(Conexion::abrir($cfg));
+    $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : Conexion::repositorio($cfg);
     $r = $repo->recibo($id) ?? throw new ErrorNegocio('No encontrado');
     if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio('Este cobro todavía no tiene un pago registrado');
 } catch (ErrorNegocio $x) {
@@ -31,7 +31,7 @@ try {
     error_log('recibo: ' . $x->getMessage());
     http_response_code(500); $error = 'No se pudo consultar el comprobante, intenta más tarde.';
 }
-$negocio = $demo ? Demo::NEGOCIO : (string)($cfg['negocio'] ?? 'Mi negocio');
+$negocio = $demo ? Demo::NEGOCIO : (string)(($r['negocio'] ?? '') ?: ($cfg['negocio'] ?? 'PagitOS'));
 $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 ?>
 <!doctype html>
@@ -41,7 +41,7 @@ $simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Comprobante de pago · <?= e($negocio) ?></title>
-<link rel="stylesheet" href="assets/estilo.css">
+<link rel="stylesheet" href="assets/estilo.css?v=2">
 </head>
 <body>
 <header><b>🦎 PagitOS</b></header>

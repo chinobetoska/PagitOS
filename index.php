@@ -2,7 +2,9 @@
 // INTERFAZ WEB: usa la misma logica y capas que el MCP.
 require __DIR__ . '/app/conexion/Conexion.php';
 require __DIR__ . '/app/datos/RepositorioSql.php';
+require __DIR__ . '/app/datos/CuentasSql.php';
 require __DIR__ . '/app/tools.php';
+require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/pey/Pey.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
@@ -36,14 +38,21 @@ $str = fn(array $src, string $k): string => is_string($src[$k] ?? null) ? $src[$
 if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; ir(); }
 $accion = $post ? $str($_POST, 'accion') : '';
 
-if ($accion === 'entrar') {
-    if (!empty($cfg['ui_password_hash']) && password_verify($str($_POST, 'clave'), $cfg['ui_password_hash'])) {
+// Entrar o registrarse: cada negocio tiene su correo y clave, y solo ve sus deudas y cobros.
+if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))) {
+    try {
+        $cu = Conexion::cuentas($cfg);
+        $n = $accion === 'entrar'
+            ? entrarNegocio($cu, $cfg, $str($_POST, 'correo'), $str($_POST, 'clave'))
+            : registrarNegocio($cu, $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave'));
         session_regenerate_id(true);
         Demo::borrar($_SESSION['demo'] ?? null);
-        unset($_SESSION['demo']);
-        $_SESSION['dentro'] = true;
-    } else { sleep(2); $_SESSION['aviso'] = 'Clave incorrecta'; }
-    ir();
+        $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => (int)$n['id']];
+        if ($accion === 'registro') $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
+        ir();
+    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
+    catch (Throwable $x) { error_log('cuentas: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo conectar con la base de datos'; }
+    ir($accion === 'registro' ? '?registro' : '');
 }
 // Demo para jueces: base propia con datos ficticios, siempre simulada
 if ($accion === 'demo' && !empty($cfg['demo'])) {
@@ -59,9 +68,13 @@ if ($accion === 'demo' && !empty($cfg['demo'])) {
 }
 if ($accion === 'salir') { Demo::borrar($_SESSION['demo'] ?? null); session_destroy(); ir(); }
 $demo = Demo::valido($_SESSION['demo'] ?? null) ? $_SESSION['demo'] : null;
-$dentro = !empty($_SESSION['dentro']);
-$negocio = $demo ? Demo::NEGOCIO : (string)($cfg['negocio'] ?? 'Mi negocio');
+$negocioId = (int)($_SESSION['negocio'] ?? 0);
+$dentro = !empty($_SESSION['dentro']) && ($demo || $negocioId > 0); // sesiones de antes (sin negocio) vuelven a entrar
+$negocio = $demo ? Demo::NEGOCIO : '';
 if ($demo) $sim = true; // el demo jamas cobra de verdad
+$registro = !$dentro && !empty($cfg['registro']) && isset($_GET['registro']);
+$claude = $dentro && isset($_GET['claude']);
+$tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
 $borrar = null; $cancelar = null;
@@ -72,7 +85,22 @@ if ($dentro) {
             $repo = Demo::abrir($demo);
             if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
         } else {
-            $repo = new RepositorioSql(Conexion::abrir($cfg));
+            $cuentas = Conexion::cuentas($cfg);
+            $n = $cuentas->negocio($negocioId);
+            if (!$n) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu sesión terminó, entra de nuevo'; ir(); }
+            $negocio = (string)$n['nombre'];
+            $sim = negocioSimulado($cfg, $n);
+            $repo = Conexion::repositorio($cfg, negocio: $negocioId);
+        }
+        if ($post && !$demo && ($accion === 'token_crear' || $accion === 'token_revocar')) {
+            if ($accion === 'token_crear') {
+                $_SESSION['token_nuevo'] = nuevoTokenMcp($cuentas, $negocioId, $str($_POST, 'nombre'));
+                $_SESSION['aviso'] = 'Token creado. Cópialo ahora: no se volverá a mostrar.';
+            } else {
+                $cuentas->revocarToken($negocioId, (int)$str($_POST, 'token_id'));
+                $_SESSION['aviso'] = 'Token revocado';
+            }
+            ir('?claude');
         }
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
@@ -101,7 +129,10 @@ if ($dentro) {
             }
             ir();
         }
-        if (isset($_GET['borrar'])) {
+        if ($claude) {
+            if (!$demo) $tokens = $cuentas->tokens($negocioId);
+            $tokenNuevo = $_SESSION['token_nuevo'] ?? null; unset($_SESSION['token_nuevo']);
+        } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
         } elseif (isset($_GET['cancelar'])) {
