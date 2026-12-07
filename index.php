@@ -44,7 +44,7 @@ function campo(string $accion, array $extra = []): string {
 $sim = (bool)$cfg['simulado'];
 $post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $str = fn(array $src, string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
-if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; ir(); }
+if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; $_SESSION['error'] = true; ir(); }
 $accion = $post ? $str($_POST, 'accion') : '';
 $api = !$post && (isset($_GET['estado']) || isset($_GET['bitacora'])); // JSON (polling del QR o traza de auditoria), nunca redirige
 if ($api && empty($_SESSION['dentro'])) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
@@ -81,6 +81,9 @@ if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))
         ir();
     } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
     catch (Throwable $x) { error_log('cuentas: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo conectar con la base de datos'; }
+    // Error: se conservan nombre y correo para no volver a escribirlos (la clave nunca)
+    $_SESSION['error'] = true;
+    $_SESSION['borrador'] = ['nombre' => substr($str($_POST, 'nombre'), 0, 100), 'correo' => substr($str($_POST, 'correo'), 0, 190)];
     ir($accion === 'registro' ? '?registro' : '');
 }
 // Demo para jueces: base propia con datos ficticios, siempre simulada
@@ -91,8 +94,8 @@ if ($accion === 'demo' && !empty($cfg['demo'])) {
         Demo::borrar($_SESSION['demo'] ?? null);
         $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'demo' => $nuevo,
             'aviso' => 'Bienvenido al demo. Los datos son ficticios y solo los ves tú. Prueba: cobra a Mari, simula el pago y envía el comprobante.'];
-    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
-    catch (Throwable $x) { error_log('demo: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo abrir el demo'; }
+    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); $_SESSION['error'] = true; }
+    catch (Throwable $x) { error_log('demo: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo abrir el demo'; $_SESSION['error'] = true; }
     ir();
 }
 if ($accion === 'salir') { Demo::borrar($_SESSION['demo'] ?? null); session_destroy(); ir(); }
@@ -249,6 +252,9 @@ if ($dentro) {
     } catch (ErrorNegocio $x) {
         if ($api) json(404, ['ok' => false, 'error' => $x->getMessage()]);
         $_SESSION['aviso'] = $x->getMessage();
+        $_SESSION['error'] = true;
+        // Si falla "Nueva deuda" (monto mal escrito, etc.) se conserva lo que el usuario ya escribio
+        if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12)];
         ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
@@ -256,5 +262,8 @@ if ($dentro) {
         $fatal = 'No se pudo conectar o consultar la base de datos.' . (!empty($cfg['debug']) ? ' [' . get_class($x) . ': ' . $x->getMessage() . ']' : '');
     }
 }
-$aviso = $_SESSION['aviso'] ?? null; unset($_SESSION['aviso']);
+$aviso = $_SESSION['aviso'] ?? null; $avisoError = !empty($_SESSION['error']);
+$borrador = is_array($_SESSION['borrador'] ?? null) ? $_SESSION['borrador'] : [];
+unset($_SESSION['aviso'], $_SESSION['error'], $_SESSION['borrador']);
+$b = fn(string $k): string => is_string($borrador[$k] ?? null) ? $borrador[$k] : '';
 require __DIR__ . '/app/vista.php';

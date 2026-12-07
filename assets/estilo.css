@@ -283,3 +283,29 @@ small.tardio{color:var(--ambar-tinta);font-weight:600}
   .acciones-recibo,button,.boton{display:none!important}
   .solo-imprimir{display:block}
 }
+/* ===== Ajustes de UX (revisión 7 dic) ===== */
+/* Errores en rojo y avisos normales en azul: antes se veían iguales */
+.aviso.error{background:var(--rojo-fondo);border-color:#fecaca;border-left-color:var(--rojo);color:var(--rojo);font-weight:600}
+/* Placeholder más claro para que no parezca un valor ya escrito (#64748b sigue en 4.7:1 sobre blanco) */
+input::placeholder{color:var(--campo)}
+/* Portada: qué es PagitOS antes del formulario de entrada */
+.portada{background:var(--barra);border-color:var(--barra);color:#fff}
+.portada h1{color:#fff;font-size:1.5rem;line-height:1.9rem;letter-spacing:-.01em}
+.portada p{margin:0 0 14px;color:#dbeafe}
+.pasos-portada{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0;padding:0;list-style:none;counter-reset:pp}
+.pasos-portada li{counter-increment:pp;padding:10px 8px;border-radius:12px;background:#ffffff14;font-size:.82rem;line-height:1.25;text-align:center;color:#dbeafe}
+.pasos-portada li::before{content:counter(pp);display:block;width:24px;height:24px;margin:0 auto 6px;border-radius:50%;background:#fff;color:var(--barra);font-weight:800;line-height:24px}
+.pasos-portada b{display:block;color:#fff;font-size:.95rem}
+/* Seguimiento en vivo: el botón Pausar queda en la misma línea en celular */
+.seguimiento{flex-wrap:nowrap;border-radius:14px;padding:6px 6px 6px 12px}
+.seguimiento-texto{font-size:.8rem;line-height:1.25}
+.boton-seguimiento{min-height:36px;padding:6px 12px}
+/* Botones del pago registrado separados entre sí */
+.acciones-pago{display:flex;flex-direction:column;gap:10px}
+.acciones-pago>p{margin:0}
+.acciones-pago .sec{margin-top:0}
+/* Detalles del modo de prueba plegados */
+.modo-prueba summary{cursor:pointer;font-size:.875rem;font-weight:600;color:#92400e}
+.modo-prueba details p{margin:8px 0 0}
+/* Estados en la lista de cobros con mayúscula inicial */
+.item .estado::first-letter{text-transform:uppercase}

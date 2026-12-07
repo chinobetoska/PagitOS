@@ -6,7 +6,8 @@
   <section class="modo-prueba" role="note">
     <h2>Tu negocio está en modo de prueba</h2>
     <p>Los cobros de <b><?= e($negocio) ?></b> son simulados: puedes registrar deudas, generar cobros y marcarlos como pagados, pero no se mueve dinero real.</p>
-    <p><small>Los cobros reales con CoDi se activan cuando tu negocio conecta su propia cuenta de pey. Así el dinero siempre llega directo a tu cuenta y nunca a la de alguien más.</small></p>
+    <details><summary>¿Cómo activo los cobros reales?</summary>
+    <p><small>Los cobros reales con CoDi se activan cuando tu negocio conecta su propia cuenta de pey. Así el dinero siempre llega directo a tu cuenta y nunca a la de alguien más.</small></p></details>
   </section>
 <?php endif ?>
 <?php if (!empty($tablero)): ?>
