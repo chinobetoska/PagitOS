@@ -15,7 +15,7 @@ Guia corta. Requisitos: plan de Hostinger con PHP 8.1 o mas, extensiones `curl`,
 ## 2. Base de datos
 1. hPanel → Bases de datos → **MySQL**: crea base y usuario.
 2. phpMyAdmin → importa en este orden: `mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql`,
-   `mysql-link.sql`, `mysql-link-id.sql` (estan en `app/esquemas/` del repo; descargalos de GitHub).
+   `mysql-link.sql`, `mysql-link-id.sql`, `mysql-resiliencia.sql`, `mysql-bitacora.sql` (estan en `app/esquemas/` del repo; descargalos de GitHub).
 
 ## 3. El `.env` (fuera de `public_html`)
 Con el Administrador de archivos crea `.env` **una carpeta arriba** de `public_html`
