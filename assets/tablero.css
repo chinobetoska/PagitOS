@@ -1,0 +1,11 @@
+/* Tablero del negocio y aviso de modo de prueba */
+.modo-prueba{background:#fffbeb;border-color:#fde68a}
+.modo-prueba h2{color:#92400e}
+.modo-prueba p{margin:0 0 8px}.modo-prueba p:last-child{margin:0}
+.tablero .cifras{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.tablero .cifras>div{display:flex;flex-direction:column;background:var(--seguro);border:1px solid var(--seguro-borde);border-radius:12px;padding:12px}
+.tablero .cifras strong{font-size:1.5rem;line-height:2rem;font-weight:600;letter-spacing:-.02em;color:var(--barra)}
+.tablero .top{margin:0;padding:0 0 0 1.25rem}
+.tablero .top li{padding:6px 0;border-bottom:1px solid var(--borde)}
+.tablero .top li:last-child{border-bottom:0}
+.tablero .top strong{float:right}

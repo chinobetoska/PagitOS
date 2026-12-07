@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b1f44">
 <title>PagitOS</title>
 <link rel="stylesheet" href="assets/estilo.css?v=2">
+<link rel="stylesheet" href="assets/tablero.css?v=1">
 </head>
 <body>
 <header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><a href="index.php?claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
@@ -14,15 +15,15 @@
 <main>
 <?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif ?>
 <?php if ($registro): ?>
-  <section><h1>Registra tu negocio</h1>
-  <p><small>Gratis. Cada negocio ve solo sus propias deudas y cobros.</small></p>
+  <section><h1>Registra tu negocio en 30 segundos</h1>
+  <p><small>Gratis. Solo 3 datos. Cada negocio ve solo sus propias deudas y cobros.</small></p>
   <form method="post"><?= campo('registro') ?>
     <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" placeholder="Abarrotes Lupita"></label>
     <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email"></label>
     <label>Clave (mínimo 8 caracteres)<input type="password" name="clave" minlength="8" required autocomplete="new-password"></label>
     <button>Crear mi cuenta</button>
   </form>
-  <p><small>Tu negocio empieza en modo de prueba: puedes registrar deudas y simular cobros sin mover dinero real.</small></p>
+  <p><small>Tu negocio empieza en modo de prueba: te dejamos un cliente y un cobro de prueba para que veas cómo funciona, sin mover dinero real. Los cobros reales se activan cuando conectas tu propia cuenta de pey.</small></p>
   <p class="centro"><a href="index.php">Ya tengo cuenta, entrar</a></p></section>
 <?php elseif (!$dentro): ?>
   <section><h1>Entrar</h1>
@@ -119,6 +120,7 @@
     <p><a href="index.php">← Volver</a></p>
   </section>
 <?php else: ?>
+  <?php require __DIR__ . '/vista-tablero.php'; ?>
   <section><h2>Nueva deuda o venta</h2>
   <form method="post"><?= campo('registrar') ?>
     <label>Cliente<input name="cliente" maxlength="100" required></label>

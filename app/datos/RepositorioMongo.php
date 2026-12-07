@@ -224,6 +224,29 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
 
     // Transacciones de MongoDB: requieren replica set (Atlas siempre lo es).
     // En un servidor suelto (standalone, solo pruebas locales) se ejecuta sin transaccion.
+    // Totales del negocio para el tablero. Se suman en PHP: un negocio pequeno tiene pocas deudas abiertas.
+    public function tablero(string $desdeUtc, int $top = 5): array {
+        $ds = $this->buscar('deudas', $this->f(['saldo_centavos' => ['$gt' => 0]]), ['projection' => ['cliente' => 1, 'saldo_centavos' => 1]]);
+        $por = [];
+        foreach ($ds as $d) {
+            $k = mb_strtolower((string)$d['cliente']);
+            $por[$k] ??= ['cliente' => (string)$d['cliente'], 'saldo_centavos' => 0, 'deudas' => 0];
+            $por[$k]['saldo_centavos'] += (int)$d['saldo_centavos'];
+            $por[$k]['deudas']++;
+        }
+        usort($por, fn($a, $b) => [$b['saldo_centavos'], $a['cliente']] <=> [$a['saldo_centavos'], $b['cliente']]);
+        // Los pagos no guardan negocio: se filtran por los cobros de este negocio
+        $ps = $this->buscar('pagos', ['creado' => ['$gte' => $desdeUtc]], ['projection' => ['cobro_id' => 1, 'monto_centavos' => 1]]);
+        $ids = array_values(array_unique(array_map(fn($p) => (int)$p['cobro_id'], $ps)));
+        $mios = [];
+        foreach ($ids ? $this->buscar('cobros', $this->f(['_id' => ['$in' => $ids]]), ['projection' => ['_id' => 1]]) : [] as $c) $mios[(int)$c['_id']] = true;
+        $ps = array_filter($ps, fn($p) => isset($mios[(int)$p['cobro_id']]));
+        return [
+            'por_cobrar_centavos' => array_sum(array_column($por, 'saldo_centavos')), 'clientes' => count($por),
+            'cobrado_hoy_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps)), 'pagos_hoy' => count($ps),
+            'top' => array_slice($por, 0, max(1, min(20, $top))),
+        ];
+    }
     public function transaccion(callable $fn): mixed {
         if ($this->sesion) return $fn(); // anidada: ya estamos dentro
         if (!$this->hayReplica()) return $fn();

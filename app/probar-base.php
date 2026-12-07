@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/conexion/Conexion.php';
 require_once __DIR__ . '/datos/RepositorioSql.php';
 require __DIR__ . '/tools.php';
+require __DIR__ . '/tablero.php';
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
 $nombre = $argv[1] ?? Conexion::activa($cfg);
 
@@ -22,13 +23,18 @@ if (Conexion::esMongo($cfg, $nombre)) {
         (new MongoDB\Driver\Manager($b['uri']))->executeCommand($db, new MongoDB\Driver\Command(['dropDatabase' => 1]));
     };
     $limpiar();
+    $otroRepo = fn(int $n) => new RepositorioMongo($b['uri'] ?? '', $db, $n);
+    $cuentas = new CuentasMongo($b['uri'] ?? '', $db);
     echo "MongoDB, base temporal $db\n";
 } else {
     $pdo = Conexion::abrir($cfg, $nombre);
     $pdo->beginTransaction();
     $limpiar = fn() => $pdo->inTransaction() && $pdo->rollBack();
     // Las funciones de tools.php abren su propia transaccion: aqui ya hay una
-    $repo = new class($pdo) extends RepositorioSql { public function transaccion(callable $fn): mixed { return $fn(); } };
+    $otroRepo = fn(?int $n) => new class($pdo, $n) extends RepositorioSql { public function transaccion(callable $fn): mixed { return $fn(); } };
+    $repo = $otroRepo(null);
+    require_once __DIR__ . '/datos/CuentasSql.php';
+    $cuentas = new CuentasSql($pdo);
     echo "$nombre (todo se deshace al final)\n";
 }
 
@@ -79,6 +85,29 @@ try {
 
     borrarDeuda($repo, $id);
     $ok($repo->resumenDeuda($id) === null && $repo->cobro($cid) === null && !$repo->pagoRegistrado("TX-$c2"), 'borrarDeuda borra cobros y pagos');
+
+    // Tablero y registro rapido: un negocio nuevo no ve ni mueve los totales de otro
+    $uno = $otroRepo(1);
+    $antes = tablero($uno);
+    $n2 = $cuentas->crearNegocio('Negocio de prueba', 'prueba-' . bin2hex(random_bytes(4)) . '@pagitos.local', 'x');
+    $dos = $otroRepo($n2);
+    $t = tablero($dos);
+    $ok($t['por_cobrar_centavos'] === 0 && $t['cobrado_hoy_centavos'] === 0 && $t['top'] === [], 'tablero de negocio nuevo en ceros');
+    $pc = primerosPasos($dos);
+    $c = $dos->cobro($pc);
+    $ok($c && $c['estado'] === 'pendiente' && $c['cliente'] === PRUEBA_CLIENTE && $uno->cobro($pc) === null, 'registro rapido deja cobro de prueba listo (y solo en su negocio)');
+    $t = tablero($dos);
+    $ok($t['por_cobrar_centavos'] === PRUEBA_CENTAVOS && $t['clientes'] === 1 && $t['cobrado_hoy_centavos'] === 0, 'tablero: por cobrar');
+    ejecutar($dos, true, 'simular_pago', ['cobro_id' => $pc]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'Zeta', 'concepto' => 'a', 'monto_centavos' => 5000]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'zeta', 'concepto' => 'b', 'monto_centavos' => 2000]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'Ana', 'concepto' => 'c', 'monto_centavos' => 3000]);
+    $t = tablero($dos);
+    $ok($t['cobrado_hoy_centavos'] === PRUEBA_CENTAVOS && $t['pagos_hoy'] === 1, 'tablero: cobrado hoy');
+    $ok($t['por_cobrar_centavos'] === 10000 && $t['clientes'] === 2, 'tablero: por cobrar junta mayusculas y minusculas');
+    $ok(count($t['top']) === 2 && strtolower($t['top'][0]['cliente']) === 'zeta' && $t['top'][0]['saldo_centavos'] === 7000 && $t['top'][0]['deudas'] === 2 && $t['top'][1]['cliente'] === 'Ana', 'tablero: quien debe mas');
+    $ok(tablero($dos, time() + 86400 * 2)['cobrado_hoy_centavos'] === 0, 'tablero: cobrado hoy no cuenta pagos de ayer');
+    $ok(tablero($uno) === $antes, 'tablero: el otro negocio no cambia');
 } catch (Throwable $e) {
     $ok(false, get_class($e) . ': ' . $e->getMessage());
 } finally {

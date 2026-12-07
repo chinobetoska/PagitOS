@@ -97,6 +97,20 @@ class RepositorioSql implements Repositorio {
         $this->q('DELETE FROM cobros WHERE deuda_id = ?', [$id]);
         $this->q('DELETE FROM deudas WHERE id = ?' . $this->n(), [$id]);
     }
+    // Totales del negocio para el tablero. Una consulta por dato: igual en MySQL, PostgreSQL y SQLite.
+    public function tablero(string $desdeUtc, int $top = 5): array {
+        $t = $this->q("SELECT COALESCE(SUM(saldo_centavos),0) AS total, COUNT(DISTINCT LOWER(cliente)) AS clientes
+            FROM deudas WHERE saldo_centavos > 0{$this->n()}")->fetch();
+        $h = $this->q("SELECT COALESCE(SUM(p.monto_centavos),0) AS total, COUNT(*) AS pagos
+            FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE p.creado >= ?{$this->n('c.')}", [$desdeUtc])->fetch();
+        $lista = $this->q("SELECT MIN(cliente) AS cliente, SUM(saldo_centavos) AS total, COUNT(*) AS deudas
+            FROM deudas WHERE saldo_centavos > 0{$this->n()} GROUP BY LOWER(cliente) ORDER BY 2 DESC, 1 LIMIT " . max(1, min(20, $top)))->fetchAll();
+        return [
+            'por_cobrar_centavos' => (int)$t['total'], 'clientes' => (int)$t['clientes'],
+            'cobrado_hoy_centavos' => (int)$h['total'], 'pagos_hoy' => (int)$h['pagos'],
+            'top' => array_map(fn($r) => ['cliente' => $r['cliente'], 'saldo_centavos' => (int)$r['total'], 'deudas' => (int)$r['deudas']], $lista),
+        ];
+    }
     public function transaccion(callable $fn): mixed {
         $this->db->beginTransaction();
         try {
