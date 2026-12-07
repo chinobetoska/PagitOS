@@ -8,6 +8,8 @@ require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/pey/Pey.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
+require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
+require __DIR__ . '/app/tablero.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -26,6 +28,13 @@ function centavos(string $v): int {
     return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
 }
 function ir(string $a = ''): void { header("Location: index.php$a", true, 303); exit; }
+function json(int $http, array $b): void {
+    http_response_code($http);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+function esCodigo(string $v): bool { return preg_match('/^\d+\.[0-9a-f]{32}$/', $v) === 1; }
 function campo(string $accion, array $extra = []): string {
     $h = '<input type="hidden" name="csrf" value="' . e($_SESSION['csrf']) . '"><input type="hidden" name="accion" value="' . e($accion) . '">';
     foreach ($extra as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
@@ -37,6 +46,14 @@ $post = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $str = fn(array $src, string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
 if ($post && !hash_equals($_SESSION['csrf'], $str($_POST, 'csrf'))) { $_SESSION['aviso'] = 'La sesión expiró, intenta de nuevo'; ir(); }
 $accion = $post ? $str($_POST, 'accion') : '';
+$api = !$post && (isset($_GET['estado']) || isset($_GET['bitacora'])); // JSON (polling del QR o traza de auditoria), nunca redirige
+if ($api && empty($_SESSION['dentro'])) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
+// Deep link del asistente sin sesion: se guarda para abrirlo justo despues de entrar
+if (!$post && empty($_SESSION['dentro']) && esCodigo($str($_GET, 'aprobar'))) {
+    $_SESSION['aprobar'] = $str($_GET, 'aprobar');
+    $_SESSION['aviso'] = 'Inicia sesión para revisar y confirmar el cobro que preparó el asistente.';
+    ir();
+}
 
 // Entrar o registrarse: cada negocio tiene su correo y clave, y solo ve sus deudas y cobros.
 if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))) {
@@ -47,8 +64,20 @@ if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))
             : registrarNegocio($cu, $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave'));
         session_regenerate_id(true);
         Demo::borrar($_SESSION['demo'] ?? null);
+        $pendiente = $_SESSION['aprobar'] ?? null; // deep link del asistente abierto antes de entrar
         $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => (int)$n['id']];
-        if ($accion === 'registro') $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
+        if ($accion === 'entrar' && is_string($pendiente) && esCodigo($pendiente)) ir('?aprobar=' . $pendiente);
+        if ($accion === 'registro') {
+            // Registro rapido: deja un cliente y un cobro de prueba listos para "Simular pago"
+            try {
+                $c = primerosPasos(Conexion::repositorio($cfg, negocio: (int)$n['id']));
+                $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Te dejamos un cobro de prueba de $10: toca "Simular pago" para ver cómo se registra.';
+                ir('?cobro=' . codigoCobro($c, (string)($cfg['app_key'] ?? '')));
+            } catch (Throwable $x) {
+                error_log('primeros pasos: ' . $x->getMessage());
+                $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
+            }
+        }
         ir();
     } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
     catch (Throwable $x) { error_log('cuentas: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo conectar con la base de datos'; }
@@ -70,6 +99,7 @@ if ($accion === 'salir') { Demo::borrar($_SESSION['demo'] ?? null); session_dest
 $demo = Demo::valido($_SESSION['demo'] ?? null) ? $_SESSION['demo'] : null;
 $negocioId = (int)($_SESSION['negocio'] ?? 0);
 $dentro = !empty($_SESSION['dentro']) && ($demo || $negocioId > 0); // sesiones de antes (sin negocio) vuelven a entrar
+if ($api && !$dentro) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
 $negocio = $demo ? Demo::NEGOCIO : '';
 if ($demo) $sim = true; // el demo jamas cobra de verdad
 $registro = !$dentro && !empty($cfg['registro']) && isset($_GET['registro']);
@@ -78,16 +108,24 @@ $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
 $borrar = null; $cancelar = null;
-$repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
+$repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
+$q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
+$caso = null; // resultado del ultimo caso borde (solo demo), se muestra una sola vez
 if ($dentro) {
     try {
         if ($demo) {
             $repo = Demo::abrir($demo);
-            if (!$repo) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir(); }
+            if (!$repo) {
+                if ($api) json(401, ['ok' => false, 'error' => 'Tu demo expiró, abre uno nuevo']);
+                session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu demo expiró, abre uno nuevo'; ir();
+            }
         } else {
             $cuentas = Conexion::cuentas($cfg);
             $n = $cuentas->negocio($negocioId);
-            if (!$n) { session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu sesión terminó, entra de nuevo'; ir(); }
+            if (!$n) {
+                if ($api) json(401, ['ok' => false, 'error' => 'Inicia sesión de nuevo']);
+                session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu sesión terminó, entra de nuevo'; ir();
+            }
             $negocio = (string)$n['nombre'];
             $sim = negocioSimulado($cfg, $n);
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
@@ -101,6 +139,39 @@ if ($dentro) {
                 $_SESSION['aviso'] = 'Token revocado';
             }
             ir('?claude');
+        }
+        liberarCobrosExpirados($repo); // listas, detalle y acciones ven los saldos ya liberados
+        if ($api && isset($_GET['bitacora'])) { // traza de auditoria de un cobro y de su deuda (solo lectura)
+            $c = cobro($repo, cobroDeCodigo($str($_GET, 'bitacora'), $llave));
+            $leer = fn(array $filas): array => array_map(fn(array $f): array => [
+                'id' => (int)$f['id'], 'cobro_id' => $f['cobro_id'] === null ? null : (int)$f['cobro_id'], 'evento' => $f['evento'],
+                'estado_de' => $f['estado_de'], 'estado_a' => $f['estado_a'],
+                'monto_centavos' => $f['monto_centavos'] === null ? null : (int)$f['monto_centavos'],
+                'detalle' => $f['detalle'] === null ? null : json_decode($f['detalle'], true),
+                'momento' => gmdate('c', (int)$f['momento']),
+            ], $filas);
+            json(200, ['ok' => true, 'cobro' => [
+                'cobro_id' => (int)$c['cobro_id'], 'deuda_id' => (int)$c['deuda_id'], 'estado' => $c['estado'],
+                'monto_centavos' => (int)$c['monto_centavos'], 'pago_tardio' => (int)$c['pago_tardio'] === 1, 'saldo_centavos' => (int)$c['saldo_centavos'],
+            ], 'eventos_cobro' => $leer($repo->bitacora((int)$c['cobro_id'])), 'eventos_deuda' => $leer($repo->bitacora(null, (int)$c['deuda_id']))]);
+        }
+        if ($api) {
+            $c = cobro($repo, cobroDeCodigo($str($_GET, 'estado'), $llave));
+            $qrFin = $c['estado'] === 'pendiente' ? qrVence($c) : null;
+            json(200, estadoCobroJson($cfg, $c, $demo, $negocio) + [
+                'qr_segundos_restantes' => $qrFin !== null ? max(0, $qrFin - time()) : null,
+                'monto_centavos' => (int)$c['monto_centavos'],
+            ]);
+        }
+        // Deep link del asistente (MCP): solo cobros de la base real. El demo nunca abre estos enlaces.
+        if (!$post && isset($_GET['aprobar'])) {
+            if ($demo) { $_SESSION['aviso'] = 'Ese enlace es de tu negocio real. Sal del demo e inicia sesión para confirmarlo.'; ir(); }
+            $c = cobro($repo, idDeCodigo('aprobar', $str($_GET, 'aprobar'), $llave));
+            [$etiqueta] = estadoVisible($c);
+            $_SESSION['aviso'] = $c['estado'] === 'preparado'
+                ? 'Cobro preparado por el asistente. Revisa cliente y monto y confírmalo.'
+                : 'Este cobro ya no está por confirmar. Estado actual: ' . $etiqueta . '.';
+            ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
         }
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
@@ -127,6 +198,12 @@ if ($dentro) {
                 ejecutar($repo, $sim, $accion === 'confirmar' ? 'confirmar_cobro' : 'simular_pago', ['cobro_id' => cobroDeCodigo($str($_POST, 'cobro_id'), $llave)], new Pey(($cfg['pey'] ?? []) + ['app_url' => (string)($cfg['app_url'] ?? ''), 'app_key' => $llave]));
                 ir('?cobro=' . rawurlencode($str($_POST, 'cobro_id')));
             }
+            if ($accion === 'caso_borde') { // laboratorio de casos borde: SOLO en el demo (base SQLite propia, siempre simulada)
+                if (!$demo) throw new ErrorNegocio('Los casos de prueba solo están disponibles en el demo');
+                $r = ejecutarCasoBorde($repo, $str($_POST, 'caso'));
+                $_SESSION['caso'] = $r;
+                ir('?cobro=' . codigoCobro((int)$r['cobro_id'], $llave) . '&traza=1');
+            }
             ir();
         }
         if ($claude) {
@@ -144,19 +221,38 @@ if ($dentro) {
             $cobro['codigo'] = codigoCobro((int)$cobro['cobro_id'], $llave);
             $imagen = $repo->imagenQr((int)$cobro['cobro_id']);
             if ($cobro['estado'] === 'pagado') $cobro['recibo'] = urlRecibo($cfg, (int)$cobro['cobro_id'], $demo);
+            if ($demo && is_array($_SESSION['caso'] ?? null) && (int)$_SESSION['caso']['cobro_id'] === (int)$cobro['cobro_id']) $caso = $_SESSION['caso'];
+            unset($_SESSION['caso']);
         } else {
-            $deudas = $repo->buscarDeudas(substr($str($_GET, 'q'), 0, 100));
-            foreach ($deudas as &$d) $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);
+            // Cobranza con filtros: misma consulta de solo lectura que usa el asistente (saldo, apartado vigente y disponible)
+            $q = substr(trim($str($_GET, 'q')), 0, 100);
+            $filtro = $str($_GET, 'f');
+            if (!isset(FILTROS_COBRANZA[$filtro])) $filtro = 'activas';
+            // Ambas consultas siempre: los chips muestran el conteo de cada estado aunque el filtro activo sea otro
+            $lista = array_merge(buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'], buscarDeudas($repo, ['estado' => 'liquidadas'])['deudas']);
+            if ($q !== '') $lista = array_values(array_filter($lista, fn(array $d): bool => stripos($d['cliente'], $q) !== false || stripos($d['concepto'], $q) !== false));
+            $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
+            foreach ($lista as &$d) {
+                $d['tipo'] = tipoDeuda($d);
+                $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave);
+                $conteo[$d['tipo']]++;
+                if ($d['tipo'] !== 'liquidada') $conteo['activas']++;
+                $conteo['todas']++;
+            }
             unset($d);
+            $deudas = array_values(array_filter($lista, fn(array $d): bool => $filtro === 'todas' || ($filtro === 'activas' ? $d['tipo'] !== 'liquidada' : $d['tipo'] === $filtro)));
             $recientes = $repo->cobrosRecientes();
+            $tablero = tablero($repo);
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);
         }
     } catch (ErrorNegocio $x) {
+        if ($api) json(404, ['ok' => false, 'error' => $x->getMessage()]);
         $_SESSION['aviso'] = $x->getMessage();
-        ir($post && $str($_POST, 'cobro_id') !== '' && preg_match('/^\d+\.[0-9a-f]{32}$/', $str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
+        ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
+        if ($api) json(500, ['ok' => false, 'error' => 'No se pudo consultar el cobro']);
         $fatal = 'No se pudo conectar o consultar la base de datos.' . (!empty($cfg['debug']) ? ' [' . get_class($x) . ': ' . $x->getMessage() . ']' : '');
     }
 }

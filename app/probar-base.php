@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/conexion/Conexion.php';
 require_once __DIR__ . '/datos/RepositorioSql.php';
 require __DIR__ . '/tools.php';
+require __DIR__ . '/tablero.php';
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
 $nombre = $argv[1] ?? Conexion::activa($cfg);
 
@@ -17,18 +18,30 @@ if (Conexion::esMongo($cfg, $nombre)) {
     require_once __DIR__ . '/datos/RepositorioMongo.php';
     $b = $cfg['bases'][$nombre];
     $db = (($b['db'] ?? '') ?: 'pagitos') . '_prueba';
-    $repo = new RepositorioMongo($b['uri'] ?? '', $db);
+    // Negocio 1, negocio 2 y sin negocio (como el webhook de pey)
+    $repo = new RepositorioMongo($b['uri'] ?? '', $db, 1);
+    $otro = new RepositorioMongo($b['uri'] ?? '', $db, 2);
+    $global = new RepositorioMongo($b['uri'] ?? '', $db);
     $limpiar = function () use ($b, $db) {
         (new MongoDB\Driver\Manager($b['uri']))->executeCommand($db, new MongoDB\Driver\Command(['dropDatabase' => 1]));
     };
     $limpiar();
+    $otroRepo = fn(int $n) => new RepositorioMongo($b['uri'] ?? '', $db, $n);
+    $cuentas = new CuentasMongo($b['uri'] ?? '', $db);
     echo "MongoDB, base temporal $db\n";
 } else {
     $pdo = Conexion::abrir($cfg, $nombre);
     $pdo->beginTransaction();
     $limpiar = fn() => $pdo->inTransaction() && $pdo->rollBack();
     // Las funciones de tools.php abren su propia transaccion: aqui ya hay una
-    $repo = new class($pdo) extends RepositorioSql { public function transaccion(callable $fn): mixed { return $fn(); } };
+    $pdo->exec("INSERT INTO negocios (nombre, correo, password_hash) VALUES ('Otro negocio', 'otro@prueba.local', '')");
+    $n2 = (int)$pdo->lastInsertId();
+    $sinTx = fn(?int $negocio) => new class($pdo, $negocio) extends RepositorioSql { public function transaccion(callable $fn): mixed { return $fn(); } };
+    $repo = $sinTx(1); $otro = $sinTx($n2); $global = $sinTx(null);
+    (new RepositorioSql($pdo))->prepararBitacora();
+    $otroRepo = $sinTx; // tablero y registro rapido (PR 8) usan el mismo envoltorio
+    require_once __DIR__ . '/datos/CuentasSql.php';
+    $cuentas = new CuentasSql($pdo);
     echo "$nombre (todo se deshace al final)\n";
 }
 
@@ -60,25 +73,80 @@ try {
 
     // Pago por webhook (referencia de pey), repetido: debe abonar una sola vez
     $c2 = (int)ejecutar($repo, true, 'preparar_cobro', ['deuda_id' => $id, 'monto_centavos' => 1000])['cobro_id'];
-    apartarCobro($repo, $c2, 600);
+    $repo->cambiarEstado($c2, 'preparado', 'pendiente'); // como cobrarConPey antes de llamar a pey
+    $repo->expirar($c2, time() + 600);
     $repo->guardarQr($c2, "REF-$c2", 'qr:texto');
     $repo->guardarLink($c2, "LNK-$c2", 'https://pago.example/x');
+    $repo->expirar($c2, time() + SEGUNDOS_LINK); // con link, expira guarda el vencimiento del link (como cobrarConPey)
     $ok($repo->imagenQr($c2) === 'qr:texto', 'guardarQr / imagenQr');
     $ok((int)$repo->cobroPorReferencia("LNK-$c2")['cobro_id'] === $c2, 'cobroPorReferencia por link');
-    registrarPago($repo, "REF-$c2", "TX-$c2", 1000);
-    registrarPago($repo, "REF-$c2", "TX-$c2", 1000);
+    // El webhook usa el repositorio sin negocio, igual que webhook.php
+    registrarPago($global, "REF-$c2", "TX-$c2", 1000);
+    registrarPago($global, "REF-$c2", "TX-$c2", 1000);
     $ok((int)$repo->cobro($c2)['saldo_centavos'] === 2000 && $repo->pagoRegistrado("TX-$c2"), 'webhook repetido abona una sola vez');
+    $ev = array_column($repo->bitacora($c2), 'evento');
+    $ok(in_array('pago_recibido', $ev, true) && in_array('webhook_duplicado', $ev, true), 'bitacora del webhook queda en el negocio del cobro');
+
+    // MULTINEGOCIO: el negocio 2 no ve nada del 1
+    $ok($otro->cobro($c2) === null && $otro->saldo($id) === null && $otro->resumenDeuda($id) === null, 'otro negocio no ve cobro ni deuda');
+    $ok($otro->bitacora($c2) === [] && $otro->bitacora(null, $id) === [], 'otro negocio no ve la bitacora');
+    $ok($otro->filtrarDeudas('', 'todas', 0, time()) === [] && count($repo->filtrarDeudas('', 'todas', 0, time())) === 2, 'filtrarDeudas por negocio');
+    $tot = fn(Repositorio $r) => array_column($r->totalesCobros(time()), 'total_centavos', 'estado');
+    $ok(($tot($otro)['pagado'] ?? 0) === 0 && (int)$tot($repo)['pagado'] === 6000 && (int)$tot($otro)['por_cobrar'] === 0, 'totalesCobros por negocio');
+    $ok(!$otro->cambiarEstado($c2, 'pagado', 'cancelado') && $repo->cobro($c2)['estado'] === 'pagado', 'otro negocio no cambia el cobro');
+    try { ejecutar($otro, true, 'preparar_cobro', ['deuda_id' => $id, 'monto_centavos' => 100]); $ok(false, 'otro negocio no cobra deudas ajenas'); }
+    catch (ErrorNegocio) { $ok(true, 'otro negocio no cobra deudas ajenas'); }
+    $d2 = ejecutar($otro, true, 'registrar_deuda', ['cliente' => 'Cliente del 2', 'concepto' => 'y', 'monto_centavos' => 700])['deuda_id'];
+    $ok(count(ejecutar($repo, true, 'buscar_deudas', ['cliente' => 'Cliente del 2'])['deudas']) === 0 && count($otro->bitacora(null, $d2)) === 1, 'deuda del 2 solo la ve el 2');
+
+    // Vencimiento: un cobro vencido del negocio 1 no lo expira el 2
+    $c4 = (int)ejecutar($repo, true, 'preparar_cobro', ['deuda_id' => $id, 'monto_centavos' => 100])['cobro_id'];
+    $repo->cambiarEstado($c4, 'preparado', 'pendiente');
+    $repo->expirar($c4, time() - 5);
+    $ok($otro->vencidos(time()) === [] && liberarCobrosExpirados($otro) === 0, 'vencidos por negocio');
+    $ok(liberarCobrosExpirados($repo, $id) === 1 && $repo->cobro($c4)['estado'] === 'expirado', 'liberarCobrosExpirados');
 
     $c3 = (int)ejecutar($repo, true, 'preparar_cobro', ['deuda_id' => $id, 'monto_centavos' => 500])['cobro_id'];
     cancelarCobro($repo, $c3);
     $ok($repo->cobro($c3)['estado'] === 'cancelado', 'cancelarCobro');
-    $ok(count($repo->cobrosRecientes()) === 3 && (int)$repo->cobrosRecientes()[0]['cobro_id'] === $c3, 'cobrosRecientes (mas nuevo primero)');
+    $ok(count($repo->cobrosRecientes()) === 4 && (int)$repo->cobrosRecientes()[0]['cobro_id'] === $c3 && $otro->cobrosRecientes() === [], 'cobrosRecientes (mas nuevo primero, por negocio)');
 
     $s = $repo->resumenDeuda($id);
     $ok((int)$s['pagos'] === 2 && (int)$s['pagado_centavos'] === 6000 && (int)$s['pendientes'] === 0, 'resumenDeuda');
 
+    // PR 7: el repositorio no crea cobros sobre deudas de otro negocio, aunque se salte tools.php
+    try { $otro->crearCobro($id, 100, 'prueba-ajena'); $ok(false, 'crearCobro rechaza deuda ajena'); }
+    catch (ErrorNegocio) { $ok(true, 'crearCobro rechaza deuda ajena'); }
+    require_once __DIR__ . '/cuentas.php';
+    $real = ['simulado' => false, 'negocios_reales' => [1]];
+    $ok(!negocioSimulado($real, ['id' => 1, 'modo' => 'real']) && negocioSimulado($real, ['id' => 2, 'modo' => 'real']), 'solo PEY_NEGOCIOS_REALES cobra de verdad');
+    try { borrarDeuda($otro, $id); $ok(false, 'otro negocio no borra deudas ajenas'); }
+    catch (ErrorNegocio) { $ok($repo->resumenDeuda($id) !== null, 'otro negocio no borra deudas ajenas'); }
     borrarDeuda($repo, $id);
     $ok($repo->resumenDeuda($id) === null && $repo->cobro($cid) === null && !$repo->pagoRegistrado("TX-$c2"), 'borrarDeuda borra cobros y pagos');
+
+    // Tablero y registro rapido: un negocio nuevo no ve ni mueve los totales de otro
+    $uno = $otroRepo(1);
+    $antes = tablero($uno);
+    $n2 = $cuentas->crearNegocio('Negocio de prueba', 'prueba-' . bin2hex(random_bytes(4)) . '@pagitos.local', 'x');
+    $dos = $otroRepo($n2);
+    $t = tablero($dos);
+    $ok($t['por_cobrar_centavos'] === 0 && $t['cobrado_hoy_centavos'] === 0 && $t['top'] === [], 'tablero de negocio nuevo en ceros');
+    $pc = primerosPasos($dos);
+    $c = $dos->cobro($pc);
+    $ok($c && $c['estado'] === 'pendiente' && $c['cliente'] === PRUEBA_CLIENTE && $uno->cobro($pc) === null, 'registro rapido deja cobro de prueba listo (y solo en su negocio)');
+    $t = tablero($dos);
+    $ok($t['por_cobrar_centavos'] === PRUEBA_CENTAVOS && $t['clientes'] === 1 && $t['cobrado_hoy_centavos'] === 0, 'tablero: por cobrar');
+    ejecutar($dos, true, 'simular_pago', ['cobro_id' => $pc]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'Zeta', 'concepto' => 'a', 'monto_centavos' => 5000]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'zeta', 'concepto' => 'b', 'monto_centavos' => 2000]);
+    ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'Ana', 'concepto' => 'c', 'monto_centavos' => 3000]);
+    $t = tablero($dos);
+    $ok($t['cobrado_hoy_centavos'] === PRUEBA_CENTAVOS && $t['pagos_hoy'] === 1, 'tablero: cobrado hoy');
+    $ok($t['por_cobrar_centavos'] === 10000 && $t['clientes'] === 2, 'tablero: por cobrar junta mayusculas y minusculas');
+    $ok(count($t['top']) === 2 && strtolower($t['top'][0]['cliente']) === 'zeta' && $t['top'][0]['saldo_centavos'] === 7000 && $t['top'][0]['deudas'] === 2 && $t['top'][1]['cliente'] === 'Ana', 'tablero: quien debe mas');
+    $ok(tablero($dos, time() + 86400 * 2)['cobrado_hoy_centavos'] === 0, 'tablero: cobrado hoy no cuenta pagos de ayer');
+    $ok(tablero($uno) === $antes, 'tablero: el otro negocio no cambia');
 } catch (Throwable $e) {
     $ok(false, get_class($e) . ': ' . $e->getMessage());
 } finally {

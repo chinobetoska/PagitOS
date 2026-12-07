@@ -7,7 +7,7 @@ require_once __DIR__ . '/datos/RepositorioSql.php';
 [$_, $de, $a] = array_pad($argv, 3, null);
 if (!$de || !$a || $de === $a) exit("Uso: php app/migrar.php origen destino\n");
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
-$tablas = ['negocios', 'deudas', 'cobros', 'pagos', 'tokens_mcp']; // en este orden por las llaves foraneas
+$tablas = ['negocios', 'deudas', 'cobros', 'pagos', 'tokens_mcp', 'bitacora']; // en este orden por las llaves foraneas
 
 // Lectura y escritura iguales para SQL y MongoDB
 $abrir = function (string $nombre) use ($cfg, $tablas) {
@@ -28,6 +28,7 @@ $abrir = function (string $nombre) use ($cfg, $tablas) {
         ];
     }
     $db = Conexion::abrir($cfg, $nombre);
+    (new RepositorioSql($db))->prepararBitacora(); // la bitacora puede no existir aun en bases viejas
     // Columnas reales de cada tabla: lo que venga de MongoDB y no exista en SQL se ignora
     $columnas = function (string $t) use ($db): array {
         $s = $db->query("SELECT * FROM $t LIMIT 0");

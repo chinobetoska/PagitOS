@@ -58,8 +58,9 @@ Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITO
 Guia paso a paso, con el primer cobro real: `DESPLIEGUE.md`.
 1. Conecta el repo por Git.
 2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
-3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql` y `mysql-link.sql` y `mysql-link-id.sql`.
+3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql`, `mysql-link.sql`, `mysql-link-id.sql`, `mysql-resiliencia.sql` y `mysql-bitacora.sql`.
    `mysql-multinegocio.sql` es obligatorio: sin las tablas `negocios`, `tokens_mcp` e `intentos_login` no se puede entrar.
+   La bitácora (`*-bitacora.sql`) se crea sola si falta; `*-resiliencia.sql` no: sin él no se pueden preparar cobros.
 4. Webhook en pey: `https://TU-DOMINIO/webhook.php`.
 5. Verifica que `/app/config.php` y `/.env.example` respondan 403.
 
