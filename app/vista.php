@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1f44">
 <title>PagitOS</title>
-<meta name="theme-color" content="#0b1f44">
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset('tablero.css')) ?>">
 </head>
 <body>
 <?php // Monto con signo y centavos atenuados; pesos() solo produce digitos, comas, punto y signo, asi que es HTML seguro.
@@ -17,15 +17,15 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <main>
 <?php if ($aviso): ?><p class="aviso" role="status"><?= e($aviso) ?></p><?php endif ?>
 <?php if ($registro): ?>
-  <section><h1>Registra tu negocio</h1>
-  <p><small>Gratis. Cada negocio ve solo sus propias deudas y cobros.</small></p>
+  <section><h1>Registra tu negocio en 30 segundos</h1>
+  <p><small>Gratis. Solo 3 datos. Cada negocio ve solo sus propias deudas y cobros.</small></p>
   <form method="post"><?= campo('registro') ?>
     <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" placeholder="Abarrotes Lupita"></label>
     <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email"></label>
     <label>Clave (mínimo 8 caracteres)<input type="password" name="clave" minlength="8" required autocomplete="new-password"></label>
     <button>Crear mi cuenta</button>
   </form>
-  <p><small>Tu negocio empieza en modo de prueba: puedes registrar deudas y simular cobros sin mover dinero real.</small></p>
+  <p><small>Tu negocio empieza en modo de prueba: te dejamos un cliente y un cobro de prueba para que veas cómo funciona, sin mover dinero real. Los cobros reales se activan cuando conectas tu propia cuenta de pey.</small></p>
   <p class="centro"><a href="index.php">Ya tengo cuenta, entrar</a></p></section>
 <?php elseif (!$dentro): ?>
   <section><h1>Entrar</h1>
@@ -186,6 +186,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php" data-volver>← Volver</a></p>
   </section>
 <?php else: ?>
+  <?php require __DIR__ . '/vista-tablero.php'; ?>
   <section><h2>Nueva deuda o venta</h2>
   <form method="post"><?= campo('registrar') ?>
     <label>Cliente<input name="cliente" maxlength="100" required></label>

@@ -9,6 +9,7 @@ require __DIR__ . '/app/pey/Pey.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
 require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
+require __DIR__ . '/app/tablero.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -65,8 +66,18 @@ if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))
         Demo::borrar($_SESSION['demo'] ?? null);
         $pendiente = $_SESSION['aprobar'] ?? null; // deep link del asistente abierto antes de entrar
         $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => (int)$n['id']];
-        if ($accion === 'registro') $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
         if ($accion === 'entrar' && is_string($pendiente) && esCodigo($pendiente)) ir('?aprobar=' . $pendiente);
+        if ($accion === 'registro') {
+            // Registro rapido: deja un cliente y un cobro de prueba listos para "Simular pago"
+            try {
+                $c = primerosPasos(Conexion::repositorio($cfg, negocio: (int)$n['id']));
+                $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Te dejamos un cobro de prueba de $10: toca "Simular pago" para ver cómo se registra.';
+                ir('?cobro=' . codigoCobro($c, (string)($cfg['app_key'] ?? '')));
+            } catch (Throwable $x) {
+                error_log('primeros pasos: ' . $x->getMessage());
+                $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
+            }
+        }
         ir();
     } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
     catch (Throwable $x) { error_log('cuentas: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo conectar con la base de datos'; }
@@ -97,7 +108,7 @@ $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
 $borrar = null; $cancelar = null;
-$repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null;
+$repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
 $q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
 $caso = null; // resultado del ultimo caso borde (solo demo), se muestra una sola vez
 if ($dentro) {
@@ -231,6 +242,7 @@ if ($dentro) {
             unset($d);
             $deudas = array_values(array_filter($lista, fn(array $d): bool => $filtro === 'todas' || ($filtro === 'activas' ? $d['tipo'] !== 'liquidada' : $d['tipo'] === $filtro)));
             $recientes = $repo->cobrosRecientes();
+            $tablero = tablero($repo);
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);
         }
