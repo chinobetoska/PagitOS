@@ -13,7 +13,7 @@ $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit; }
 $cfg = require $ruta;
 $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => $https]);
+session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
 session_start();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');

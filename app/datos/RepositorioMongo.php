@@ -258,12 +258,12 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
     public function bitacora(?int $cobroId, ?int $deudaId = null): array {
         $filtro = $cobroId !== null ? ['cobro_id' => $cobroId] : ($deudaId !== null ? ['deuda_id' => $deudaId] : ['cobro_id' => null, 'deuda_id' => null]);
         $r = [];
-        foreach ($this->buscar('bitacora', $this->f($filtro), ['sort' => ['_id' => 1], 'limit' => 500]) as $e) {
+        foreach ($this->buscar('bitacora', $this->f($filtro), ['sort' => ['_id' => -1], 'limit' => 500]) as $e) { // los 500 mas recientes
             $r[] = ['id' => (int)$e['_id'], 'cobro_id' => $e['cobro_id'] ?? null, 'deuda_id' => $e['deuda_id'] ?? null, 'evento' => $e['evento'],
                 'estado_de' => $e['estado_de'] ?? null, 'estado_a' => $e['estado_a'] ?? null, 'monto_centavos' => $e['monto_centavos'] ?? null,
                 'detalle' => $e['detalle'] ?? null, 'momento' => (int)$e['momento']];
         }
-        return $r;
+        return array_reverse($r); // en orden cronologico, como en SQL
     }
     public function expirar(int $cobroId, ?int $momento): void {
         $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $cobroId]), ['$set' => ['expira' => $momento]]));
