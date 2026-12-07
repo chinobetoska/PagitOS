@@ -29,6 +29,7 @@ Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITO
 - `NEGOCIO_NOMBRE` en el `.env` aparece en mensajes y comprobantes. Con multinegocio debe salir de la tabla `negocios`.
 
 ## Despliegue (Hostinger)
+Guia paso a paso, con el primer cobro real: `DESPLIEGUE.md`.
 1. Conecta el repo por Git.
 2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
 3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql` y `mysql-link.sql` y `mysql-link-id.sql`.
