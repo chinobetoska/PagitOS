@@ -63,5 +63,4 @@ Si el pago se ve en pey pero no en PagitOS:
 - 404: pey mando una referencia que no corresponde al id guardado del QR o del link.
 - 500: error de base; ver `error_log`.
 
-Al terminar, deja `SIMULADO="false"` solo si vas a cobrar de verdad; para la demo de jueces
-el boton "Probar demo" siempre es simulado.
+Al terminar, deja `SIMULADO="false"` y `DEMO="false"` (o sin la linea DEMO): los jueces deben ver cobros CoDi reales.

@@ -20,7 +20,7 @@ return [
     'ui_password_hash' => $v('UI_PASSWORD_HASH'),
     'negocio'          => $v('NEGOCIO_NOMBRE', 'Mi negocio'), // nombre del negocio principal (1) al reclamarlo; despues sale de la tabla negocios
     'registro'         => strtolower($v('REGISTRO', 'true')) !== 'false', // cualquier negocio puede crear su cuenta
-    'demo'             => strtolower($v('DEMO', 'true')) !== 'false', // boton "Probar demo" para jueces
+    'demo'             => strtolower($v('DEMO', 'false')) === 'true', // boton "Probar demo": apagado por defecto (el reglamento pide cobros reales)
     'simulado'         => strtolower($v('SIMULADO', 'true')) !== 'false', // solo "false" activa cobros reales
     'pey' => [
         'url'            => $v('PEY_URL', 'https://api.pey.mx'),
