@@ -16,7 +16,10 @@ if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.
 $cfg = require $ruta;
 
 $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'secure' => $https]);
+// Lax y no Strict: el enlace "aprobar" que entrega Claude llega desde otro sitio (claude.ai). Con Strict el
+// navegador no manda la cookie, se abre una sesion nueva y el dueno queda fuera. Los POST siguen protegidos
+// por el token csrf y Lax tampoco manda la cookie en POST desde otro sitio.
+session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
 session_start();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
