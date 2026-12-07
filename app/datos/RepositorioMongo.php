@@ -19,9 +19,9 @@ use MongoDB\Driver\WriteConcern;
 
 // Conexion y ayudantes comunes a RepositorioMongo y CuentasMongo
 abstract class BaseMongo {
-    public const COLECCIONES = ['negocios', 'deudas', 'cobros', 'pagos', 'tokens_mcp'];
+    public const COLECCIONES = ['negocios', 'deudas', 'cobros', 'pagos', 'tokens_mcp', 'bitacora'];
     // Campos que en SQL son enteros (PDO a veces los entrega como texto)
-    public const ENTEROS = ['id', 'negocio_id', 'deuda_id', 'cobro_id', 'monto_centavos', 'saldo_centavos', 'expira', 'revocado'];
+    public const ENTEROS = ['id', 'negocio_id', 'deuda_id', 'cobro_id', 'monto_centavos', 'saldo_centavos', 'expira', 'revocado', 'pago_tardio', 'momento'];
 
     protected Manager $m;
     protected ?Session $sesion = null; // abierta solo dentro de transaccion()
@@ -74,6 +74,14 @@ abstract class BaseMongo {
                 ['key' => ['link_id' => 1], 'name' => 'cobros_link_idx'],
                 ['key' => ['referencia' => 1], 'name' => 'cobros_referencia_uq', 'unique' => true,
                     'partialFilterExpression' => ['referencia' => ['$type' => 'string']]],
+                ['key' => ['idempotency_key' => 1], 'name' => 'cobros_idempotency_uq', 'unique' => true,
+                    'partialFilterExpression' => ['idempotency_key' => ['$type' => 'string']]],
+                ['key' => ['estado' => 1, 'expira' => 1], 'name' => 'cobros_estado_expira_idx'],
+            ],
+            'bitacora' => [
+                ['key' => ['negocio_id' => 1, '_id' => 1], 'name' => 'bitacora_negocio_idx'],
+                ['key' => ['cobro_id' => 1, '_id' => 1], 'name' => 'bitacora_cobro_idx'],
+                ['key' => ['deuda_id' => 1, '_id' => 1], 'name' => 'bitacora_deuda_idx'],
             ],
             'pagos' => [
                 ['key' => ['transaccion_id' => 1], 'name' => 'pagos_transaccion_uq', 'unique' => true],
@@ -111,6 +119,39 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
             ['sort' => ['_id' => 1], 'limit' => 20]);
         return array_map(fn($d) => ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'saldo_centavos' => (int)$d['saldo_centavos']], $r);
     }
+    // Cobros pendientes que aun apartan saldo (sin vencimiento o sin vencer)
+    private static function vigente(int $ahora): array {
+        return ['estado' => 'pendiente', '$or' => [['expira' => null], ['expira' => ['$gt' => $ahora]]]];
+    }
+    // Igual que en SQL: el minimo se compara con el saldo; en liquidadas, con el monto original.
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array {
+        $donde = match ($estado) {
+            'liquidadas' => ['saldo_centavos' => ['$lte' => 0], 'monto_centavos' => ['$gte' => $minimo]],
+            'todas'      => ['saldo_centavos' => ['$gte' => $minimo]],
+            default      => ['saldo_centavos' => ['$gt' => 0, '$gte' => $minimo]],
+        };
+        $ds = $this->buscar('deudas', $this->f($donde + ['cliente' => new Regex(preg_quote($cliente), 'i')]), ['sort' => ['_id' => -1], 'limit' => 50]);
+        $apartado = [];
+        $ids = array_map(fn($d) => (int)$d['_id'], $ds);
+        foreach ($ids ? $this->buscar('cobros', ['deuda_id' => ['$in' => $ids]] + self::vigente($ahora), ['projection' => ['deuda_id' => 1, 'monto_centavos' => 1]]) : [] as $c) {
+            $apartado[(int)$c['deuda_id']] = ($apartado[(int)$c['deuda_id']] ?? 0) + (int)$c['monto_centavos'];
+        }
+        return array_map(fn($d) => ['deuda_id' => (int)$d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'],
+            'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'], 'creada' => $d['creada'] ?? null,
+            'apartado_centavos' => $apartado[(int)$d['_id']] ?? 0], $ds);
+    }
+    public function totalesCobros(int $ahora): array {
+        $grupo = fn(string $col, array $filtro, string $campo, $id) => $this->comando(['aggregate' => $col, 'cursor' => new stdClass(), 'pipeline' => [
+            ['$match' => $this->f($filtro)],
+            ['$group' => ['_id' => $id, 'cobros' => ['$sum' => 1], 'total_centavos' => ['$sum' => '$' . $campo]]],
+        ]])['cursor']['firstBatch'] ?? [];
+        $r = [];
+        $filtro = ['$or' => [['estado' => ['$in' => ['pagado', 'preparado']]], self::vigente($ahora)]];
+        foreach ($grupo('cobros', $filtro, 'monto_centavos', '$estado') as $g) $r[] = ['estado' => $g['_id'], 'cobros' => (int)$g['cobros'], 'total_centavos' => (int)$g['total_centavos']];
+        $d = $grupo('deudas', ['saldo_centavos' => ['$gt' => 0]], 'saldo_centavos', null)[0] ?? null;
+        $r[] = ['estado' => 'por_cobrar', 'cobros' => (int)($d['cobros'] ?? 0), 'total_centavos' => (int)($d['total_centavos'] ?? 0)];
+        return $r;
+    }
     public function saldo(int $deudaId, bool $bloquear = false): ?int {
         if ($bloquear && $this->sesion) {
             // Equivale a SELECT ... FOR UPDATE: escribir el documento dentro de la transaccion hace que
@@ -125,20 +166,24 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
             '$or' => [['expira' => null], ['expira' => ['$gt' => time()]]]]), ['projection' => ['monto_centavos' => 1]]);
         return array_sum(array_map(fn($c) => (int)$c['monto_centavos'], $r));
     }
-    public function crearCobro(int $deudaId, int $centavos): int {
+    public function crearCobro(int $deudaId, int $centavos, string $llave): int {
         $id = $this->siguienteId('cobros');
         $this->escribir('cobros', fn($b) => $b->insert(['_id' => $id, 'negocio_id' => $this->negocio ?? 1, 'deuda_id' => $deudaId, 'monto_centavos' => $centavos,
             'estado' => 'preparado', 'referencia' => null, 'qr_imagen' => null, 'expira' => null, 'link_url' => null, 'link_id' => null,
-            'creado' => self::ahora()]));
+            'idempotency_key' => $llave, 'pago_tardio' => 0, 'creado' => self::ahora()]));
         return $id;
     }
-    public function cobro(int $id): ?array {
+    public function cobro(int $id, bool $bloquear = false): ?array {
+        if ($bloquear && $this->sesion) { // igual que en saldo(): equivale a FOR UPDATE
+            $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $id]), ['$inc' => ['_bloqueo' => 1]]));
+        }
         $c = $this->uno('cobros', $this->f(['_id' => $id]));
         if (!$c) return null;
         $d = $this->uno('deudas', ['_id' => (int)$c['deuda_id']]);
         if (!$d) return null; // igual que el JOIN de SQL
         return ['cobro_id' => $c['_id'], 'deuda_id' => (int)$c['deuda_id'], 'monto_centavos' => (int)$c['monto_centavos'], 'estado' => $c['estado'],
             'referencia' => $c['referencia'] ?? null, 'link_url' => $c['link_url'] ?? null, 'link_id' => $c['link_id'] ?? null, 'expira' => $c['expira'] ?? null,
+            'idempotency_key' => $c['idempotency_key'] ?? null, 'pago_tardio' => (int)($c['pago_tardio'] ?? 0),
             'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'saldo_centavos' => (int)$d['saldo_centavos']];
     }
     public function cobrosRecientes(): array {
@@ -181,8 +226,41 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         $this->escribir('pagos', fn($b) => $b->insert(['_id' => $id, 'cobro_id' => $cobroId, 'transaccion_id' => $transaccionId,
             'monto_centavos' => $centavos, 'creado' => self::ahora()]));
     }
-    public function marcarPagado(int $cobroId): void {
-        $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $cobroId]), ['$set' => ['estado' => 'pagado']]));
+    // tardio no se borra: un segundo pago a tiempo no oculta que antes llego uno tarde
+    public function marcarPagado(int $cobroId, bool $tardio = false): void {
+        $set = ['estado' => 'pagado'] + ($tardio ? ['pago_tardio' => 1] : []);
+        $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $cobroId]), ['$set' => $set]));
+    }
+    public function vencidos(int $ahora, ?int $deudaId = null): array {
+        $filtro = ['estado' => 'pendiente', 'expira' => ['$ne' => null, '$lte' => $ahora]] + ($deudaId !== null ? ['deuda_id' => $deudaId] : []);
+        return array_map(fn($c) => ['cobro_id' => (int)$c['_id'], 'deuda_id' => (int)$c['deuda_id'], 'monto_centavos' => (int)$c['monto_centavos']],
+            $this->buscar('cobros', $this->f($filtro), ['sort' => ['_id' => 1], 'projection' => ['deuda_id' => 1, 'monto_centavos' => 1]]));
+    }
+    public function expirarVencido(int $cobroId, int $ahora): bool {
+        return $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $cobroId, 'estado' => 'pendiente', 'expira' => ['$ne' => null, '$lte' => $ahora]]),
+            ['$set' => ['estado' => 'expirado']]))->getModifiedCount() === 1;
+    }
+    // Bitacora: el negocio es el del repositorio o, sin el (webhook de pey), el del cobro o la deuda.
+    // Un webhook rechazado o sin cobro queda con negocio_id null: ningun negocio lo ve.
+    public function registrarEvento(?int $cobroId, ?int $deudaId, string $evento, ?string $de, ?string $a, ?int $centavos, ?string $detalleJson, int $momento): void {
+        $negocio = $this->negocio;
+        if ($negocio === null && ($cobroId !== null || $deudaId !== null)) {
+            $o = $cobroId !== null ? $this->uno('cobros', ['_id' => $cobroId], ['negocio_id' => 1]) : $this->uno('deudas', ['_id' => $deudaId], ['negocio_id' => 1]);
+            $negocio = isset($o['negocio_id']) ? (int)$o['negocio_id'] : null;
+        }
+        $id = $this->siguienteId('bitacora');
+        $this->escribir('bitacora', fn($b) => $b->insert(['_id' => $id, 'negocio_id' => $negocio, 'cobro_id' => $cobroId, 'deuda_id' => $deudaId,
+            'evento' => $evento, 'estado_de' => $de, 'estado_a' => $a, 'monto_centavos' => $centavos, 'detalle' => $detalleJson, 'momento' => $momento]));
+    }
+    public function bitacora(?int $cobroId, ?int $deudaId = null): array {
+        $filtro = $cobroId !== null ? ['cobro_id' => $cobroId] : ($deudaId !== null ? ['deuda_id' => $deudaId] : ['cobro_id' => null, 'deuda_id' => null]);
+        $r = [];
+        foreach ($this->buscar('bitacora', $this->f($filtro), ['sort' => ['_id' => 1], 'limit' => 500]) as $e) {
+            $r[] = ['id' => (int)$e['_id'], 'cobro_id' => $e['cobro_id'] ?? null, 'deuda_id' => $e['deuda_id'] ?? null, 'evento' => $e['evento'],
+                'estado_de' => $e['estado_de'] ?? null, 'estado_a' => $e['estado_a'] ?? null, 'monto_centavos' => $e['monto_centavos'] ?? null,
+                'detalle' => $e['detalle'] ?? null, 'momento' => (int)$e['momento']];
+        }
+        return $r;
     }
     public function expirar(int $cobroId, ?int $momento): void {
         $this->escribir('cobros', fn($b) => $b->update($this->f(['_id' => $cobroId]), ['$set' => ['expira' => $momento]]));

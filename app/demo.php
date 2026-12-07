@@ -30,7 +30,7 @@ class Demo {
         if (self::limpiar() >= self::MAXIMO) throw new ErrorNegocio('El demo está muy solicitado, intenta en unos minutos');
         $id = bin2hex(random_bytes(8));
         $db = self::pdo(self::ruta($id));
-        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id'] as $e) {
+        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora'] as $e) {
             $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
         }
         $db->prepare("UPDATE negocios SET nombre = ?, correo = 'demo@pagitos.local' WHERE id = 1")->execute([self::NEGOCIO]);
