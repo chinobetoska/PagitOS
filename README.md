@@ -43,7 +43,7 @@ En SQL todo se deshace al final; en MongoDB usa una base temporal.
 - Menu "Claude": URL del conector y tokens MCP del negocio (se muestran una vez; en la base solo queda su sha256).
 
 ## Demo para jueces
-Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, activo por defecto).
+Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).
 Cada visitante recibe su propia base SQLite con una tiendita ficticia, siempre en modo simulado:
 nunca toca la base real ni la API de pey. Se borra al salir o tras 2 h sin uso (maximo 300 a la vez).
 Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITOS_DEMO_DIR`.
