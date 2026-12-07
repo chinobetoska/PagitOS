@@ -45,10 +45,10 @@ SIMULADO="true"                       # primero en simulado; se cambia en el pas
 ## 5. Webhook en pey
 En el panel de pey registra `https://TU-DOMINIO/webhook.php` con los eventos
 `codi.qr.payment_received` y `payment_link.status_updated`. Copia el secreto (`whsec_...`)
-a `PEY_WEBHOOK_SECRET`. Si pey ofrece "enviar evento de prueba", debe recibir 204 o 404
-(404 = firma buena pero la referencia no existe; es normal en una prueba).
+a `PEY_WEBHOOK_SECRET`. pey no tiene boton de evento de prueba: el diagnostico se manda uno firmado a si mismo y debe dar 204.
 
 ## 6. Cobro real pequeño
+Antes: abre **Diagnóstico pey** (`/diagnostico.php`, ver `PEY-CHECKLIST.md`) y deja todo en verde.
 1. Cambia `SIMULADO="false"` en el `.env`.
 2. En la pantalla crea un cliente de prueba con una deuda de **$10**.
 3. Genera un cobro por $10: debe salir el QR CoDi y el link de pago.
