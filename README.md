@@ -31,6 +31,13 @@ Funciona igual con MongoDB de origen o destino: `php app/migrar.php mongodb mysq
 `php app/probar-base.php [mysql|supabase|sqlite|mongodb]` recorre deuda, cobro, pago, webhook repetido, comprobante y borrado.
 En SQL todo se deshace al final; en MongoDB usa una base temporal.
 
+## Probar los flujos de punta a punta
+`php app/probar-flujos.php` levanta PagitOS con el servidor de PHP (SQLite temporal) y un pey falso, y recorre
+como una persona: registro, entrar, aislamiento entre negocios, cobro real (QR + link), webhook firmado
+(válido, firma mala, vieja, alterada, repetido, tardío, por link, monto mayor al saldo), pey caído, QR vencido,
+recibo público, MCP con token fijo, token por negocio y OAuth (PKCE y refresh), demo y bitácora. No toca tu `.env`.
+Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-flujos.php "mysql:host=...;dbname=..." usuario clave`.
+
 ## Pantalla web y registro abierto
 `index.php`: cada negocio entra con su correo y clave, y solo ve sus propias deudas y cobros.
 - "Regístralo gratis" crea un negocio nuevo (tabla `negocios`). `REGISTRO="false"` en el `.env` cierra el registro.

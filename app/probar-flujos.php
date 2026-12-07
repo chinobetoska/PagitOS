@@ -1,0 +1,379 @@
+<?php
+// Prueba de punta a punta con servidores reales: php app/probar-flujos.php
+// Levanta PagitOS con el servidor de PHP (base SQLite temporal) y un pey falso, y recorre lo que hace
+// una persona: registro, entrar, aislamiento entre negocios, deudas, cobros simulados y reales (QR + link),
+// webhook firmado (valido, invalido, repetido, tardio, por link), recibo publico, MCP y OAuth.
+// No toca tu .env ni tu base: todo vive en una carpeta temporal que se borra al terminar.
+if (PHP_SAPI !== 'cli') exit;
+require_once __DIR__ . '/env.php';
+
+$raiz = dirname(__DIR__);
+$tmp = sys_get_temp_dir() . '/pagitos-flujos-' . bin2hex(random_bytes(4));
+mkdir($tmp);
+$puerto = 18000 + random_int(0, 999);
+$puertoPey = $puerto + 1000;
+$base = "http://127.0.0.1:$puerto";
+$secreto = base64_encode(random_bytes(24));
+$appKey = bin2hex(random_bytes(20));
+$mcpFijo = bin2hex(random_bytes(20));
+
+// Por defecto, base SQLite nueva con todos los esquemas (mismo orden que el demo).
+// Para probar MySQL o PostgreSQL pasa una base VACIA que ya tenga las tablas (se usa y se ensucia):
+//   php app/probar-flujos.php "mysql:host=127.0.0.1;dbname=pagitos_prueba;charset=utf8mb4" usuario clave
+$dsn = $argv[1] ?? "sqlite:$tmp/p.db";
+$db = new PDO($dsn, $argv[2] ?? null, $argv[3] ?? null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+if (!isset($argv[1])) {
+    foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora'] as $e) {
+        $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
+    }
+} elseif ((int)$db->query('SELECT COUNT(*) FROM deudas')->fetchColumn() > 0) {
+    exit("Usa una base vacia: esta prueba crea y cambia datos\n");
+}
+$motor = ['mysql' => 'mysql', 'pgsql' => 'supabase', 'sqlite' => 'sqlite'][$db->getAttribute(PDO::ATTR_DRIVER_NAME)];
+$pre = ['mysql' => 'DB', 'supabase' => 'SUPABASE', 'sqlite' => 'SQLITE'][$motor];
+echo "Base: $motor\n";
+file_put_contents("$tmp/.env", implode("\n", [
+    "BASE=\"$motor\"", "{$pre}_DSN=\"$dsn\"", "{$pre}_USER=\"" . ($argv[2] ?? '') . '"', "{$pre}_PASS=\"" . ($argv[3] ?? '') . '"', "APP_KEY=\"$appKey\"", "APP_URL=\"https://pagitos.prueba\"",
+    "MCP_TOKEN=\"$mcpFijo\"", "UI_PASSWORD_HASH='" . password_hash('claveVieja123', PASSWORD_DEFAULT) . "'",
+    'PRINCIPAL_CORREO="dueno@pagitos.mx"', 'NEGOCIO_NOMBRE="Tienda del equipo"', 'SIMULADO="false"', 'PEY_NEGOCIOS_REALES="1"',
+    "PEY_API_KEY=\"sk_prueba\"", "PEY_URL=\"http://127.0.0.1:$puertoPey\"", "PEY_WEBHOOK_SECRET=\"whsec_$secreto\"", 'DEMO="true"',
+]) . "\n");
+
+// pey falso: responde como la API real y anota cada peticion en pey.log
+file_put_contents("$tmp/pey.php", <<<'PHP'
+<?php
+$cuerpo = file_get_contents('php://input');
+$ruta = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+file_put_contents(__DIR__ . '/pey.log', json_encode(['ruta' => $ruta, 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? '',
+    'llave' => $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '', 'cuerpo' => json_decode($cuerpo, true)]) . "\n", FILE_APPEND);
+if (is_file(__DIR__ . '/pey-falla')) { http_response_code(500); exit('{"message":"falla"}'); }
+header('Content-Type: application/json');
+$b = json_decode($cuerpo, true);
+if ($ruta === '/codi/qr') { http_response_code(201); echo json_encode(['id' => 'idc' . $b['numRef'], 'qrString' => '{"TYP":20,"v":{"DEV":"x"}}']); }
+elseif ($ruta === '/payment-link/create') { echo json_encode(['id' => 'pl_' . $b['clientReferenceId'], 'url' => 'https://pay.pey.mx/l/' . $b['clientReferenceId']]); }
+else { http_response_code(404); echo '{}'; }
+PHP);
+// Enrutador como el .htaccess de Hostinger: app/ y .git cerrados, rutas OAuth limpias
+file_put_contents("$tmp/router.php", '<?php
+$p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
+if (preg_match("#^/(app|\\.git)(/|$)#", $p) || preg_match("#\\.(md|sql|log)$|/\\.[^/]+$#", $p)) { http_response_code(403); exit; }
+if (preg_match("#^/(\\.well-known/|oauth/)#", $p)) { require ' . var_export($raiz, true) . ' . "/oauth.php"; exit; }
+return false;');
+
+$env = "PAGITOS_ENV=" . escapeshellarg("$tmp/.env") . " PAGITOS_DEMO_DIR=" . escapeshellarg($tmp);
+$srv = proc_open("exec env $env php -S 127.0.0.1:$puerto -t " . escapeshellarg($raiz) . ' ' . escapeshellarg("$tmp/router.php"), [1 => ['file', "$tmp/srv.log", 'a'], 2 => ['file', "$tmp/srv.log", 'a']], $x);
+$pey = proc_open("exec php -S 127.0.0.1:$puertoPey " . escapeshellarg("$tmp/pey.php"), [1 => ['file', "$tmp/pey-srv.log", 'a'], 2 => ['file', "$tmp/pey-srv.log", 'a']], $y);
+$limpiar = function () use ($srv, $pey, $tmp) {
+    proc_terminate($srv); proc_terminate($pey);
+    if (!getenv('CONSERVAR')) { foreach (glob("$tmp/{,.}*", GLOB_BRACE) as $f) if (is_file($f)) unlink($f); @rmdir($tmp); }
+    else echo "Archivos en $tmp\n";
+};
+register_shutdown_function($limpiar);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $puerto); $i++) usleep(100000);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $puertoPey); $i++) usleep(100000);
+
+$fallas = 0;
+$ok = function (bool $c, string $msg) use (&$fallas) { echo ($c ? 'OK   ' : 'FALLA') . " $msg\n"; if (!$c) $fallas++; };
+
+// Cliente HTTP con su propia cookie (una "persona" por navegador)
+function http(string $metodo, string $url, array|string|null $datos = null, array $cab = [], ?string $galleta = null): array {
+    $h = curl_init($url);
+    $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_HTTPHEADER => $cab, CURLOPT_TIMEOUT => 30];
+    if ($galleta) { $o[CURLOPT_COOKIEFILE] = $galleta; $o[CURLOPT_COOKIEJAR] = $galleta; }
+    if ($datos !== null) $o[CURLOPT_POSTFIELDS] = is_array($datos) ? http_build_query($datos) : $datos;
+    curl_setopt_array($h, $o);
+    $r = curl_exec($h);
+    $n = curl_getinfo($h, CURLINFO_HEADER_SIZE);
+    $res = ['http' => curl_getinfo($h, CURLINFO_RESPONSE_CODE), 'cab' => substr($r, 0, $n), 'cuerpo' => substr($r, $n)];
+    curl_close($h);
+    preg_match('/^Location: (.*)$/mi', $res['cab'], $m);
+    $res['ir'] = trim($m[1] ?? '');
+    return $res;
+}
+class Persona {
+    public string $csrf = '';
+    public function __construct(private string $base, private string $galleta) {}
+    public function get(string $q = ''): array {
+        $r = http('GET', $this->base . '/index.php' . $q, null, [], $this->galleta);
+        if (preg_match('/name="csrf" value="([0-9a-f]+)"/', $r['cuerpo'], $m)) $this->csrf = $m[1];
+        return $r;
+    }
+    // POST y sigue la redireccion como el navegador
+    public function post(string $accion, array $campos = []): array {
+        if ($this->csrf === '') $this->get();
+        $r = http('POST', $this->base . '/index.php', ['csrf' => $this->csrf, 'accion' => $accion] + $campos, [], $this->galleta);
+        $r['post_http'] = $r['http'];
+        if ($r['ir'] !== '') $r = $this->get(substr($r['ir'], strlen('index.php'))) + ['post_ir' => $r['ir']];
+        return $r;
+    }
+}
+// "12.3e4..." con (int) da 123e4...: el id es solo lo que va antes del punto
+function idDe(?string $codigo): int { return (int)strtok((string)$codigo, '.'); }
+function codigoEn(string $html, string $param = 'cobro'): ?string { return preg_match('/[?&]' . $param . '=(\d+\.[0-9a-f]{32})/', $html, $m) ? $m[1] : null; }
+function aviso(string $html): string { return preg_match('/class="aviso[^"]*"[^>]*>(.*?)</s', $html, $m) ? html_entity_decode(trim($m[1])) : ''; }
+function firmar(string $secreto, string $cuerpo, ?int $ts = null, ?string $id = null): array {
+    $id ??= 'msg_' . bin2hex(random_bytes(6)); $ts ??= time();
+    $f = 'v1,' . base64_encode(hash_hmac('sha256', "$id.$ts.$cuerpo", base64_decode($secreto), true));
+    return ["webhook-id: $id", "webhook-timestamp: $ts", "webhook-signature: $f", 'Content-Type: application/json'];
+}
+$webhook = fn(array $p, ?array $cab = null) => http('POST', "$base/webhook.php", $c = json_encode($p), $cab ?? firmar($secreto, $c));
+$fila = fn(string $sql, array $p = []) => (function () use ($db, $sql, $p) { $s = $db->prepare($sql); $s->execute($p); return $s->fetch(); })();
+
+try {
+    // ---------- Archivos protegidos ----------
+    foreach (['/app/config.php', '/app/esquemas/sqlite.sql', '/README.md', '/.env.example', '/.git/HEAD'] as $u) {
+        $ok(http('GET', $base . $u)['http'] === 403, "cerrado: $u");
+    }
+    $ok(http('POST', "$base/webhook.php", '{}')['http'] === 401, 'webhook sin firma responde 401');
+    $ok(http('GET', "$base/webhook.php")['http'] === 405, 'webhook por GET responde 405');
+
+    // ---------- Registro y entrada ----------
+    $ana = new Persona($base, "$tmp/ana.txt");
+    $r = $ana->get('?registro');
+    $ok((bool)preg_match('/^Set-Cookie: PHPSESSID=.*SameSite=Lax/mi', $r['cab']), 'cookie de sesion SameSite=Lax (el enlace aprobar llega desde claude.ai)');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'name="nombre"'), 'pantalla de registro');
+    $r = $ana->post('registro', ['nombre' => 'Abarrotes Ana', 'correo' => 'ANA@prueba.mx', 'clave' => 'corta']);
+    $ok(str_contains(aviso($r['cuerpo']), '8 caracteres'), 'registro rechaza clave corta');
+    $r = $ana->post('registro', ['nombre' => 'Abarrotes Ana', 'correo' => 'ANA@prueba.mx', 'clave' => 'claveDeAna1']);
+    $cobroPrueba = codigoEn($r['post_ir'] ?? '');
+    $ok($cobroPrueba !== null && str_contains($r['cuerpo'], 'Abarrotes Ana'), 'registro deja sesion y cobro de prueba');
+    $ok(str_contains($r['cuerpo'], 'Simular pago'), 'negocio nuevo en modo simulado (boton Simular pago)');
+    $n2 = $fila("SELECT id, modo, correo FROM negocios WHERE correo = 'ana@prueba.mx'");
+    $ok($n2 && $n2['modo'] === 'simulado', 'negocio nuevo guardado en minusculas y simulado');
+    $r = $ana->post('simular', ['cobro_id' => $cobroPrueba]);
+    $ok(str_contains($r['cuerpo'], 'recibo.php?c='), 'simular pago del cobro de prueba muestra comprobante');
+    preg_match('#(https?://[^"\s]+/recibo\.php\?c=[^"\s&]+)#', html_entity_decode($r['cuerpo']), $m);
+    $reciboAna = $m[1] ?? '';
+    $rr = http('GET', str_replace('https://pagitos.prueba', $base, $reciboAna));
+    $ok($rr['http'] === 200 && str_contains($rr['cuerpo'], 'Pago recibido') && str_contains($rr['cuerpo'], 'simulado') && str_contains($rr['cuerpo'], 'Abarrotes Ana'), 'recibo publico del pago simulado, con el nombre del negocio');
+    $ok(http('GET', "$base/recibo.php?c=" . rawurlencode(preg_replace('/\.[0-9a-f]+$/', '.' . str_repeat('0', 32), $cobroPrueba)))['http'] === 404, 'recibo con firma falsa: 404');
+
+    $otra = new Persona($base, "$tmp/otra.txt");
+    $r = $otra->post('registro', ['nombre' => 'Copia', 'correo' => 'ana@prueba.mx', 'clave' => 'otraClave123']);
+    $ok(str_contains(aviso($r['cuerpo']), 'ya tiene cuenta'), 'no deja registrar el mismo correo dos veces');
+    $r = $otra->post('entrar', ['correo' => 'ana@prueba.mx', 'clave' => 'equivocada']);
+    $ok(str_contains(aviso($r['cuerpo']), 'incorrectos'), 'clave equivocada no entra');
+
+    // El dueno reclama el negocio 1 con la clave vieja; otro correo no puede
+    $intruso = new Persona($base, "$tmp/intruso.txt");
+    $r = $intruso->post('entrar', ['correo' => 'intruso@prueba.mx', 'clave' => 'claveVieja123']);
+    $ok(str_contains(aviso($r['cuerpo']), 'incorrectos'), 'otro correo no reclama el negocio 1 con la clave vieja');
+    $beto = new Persona($base, "$tmp/beto.txt");
+    $r = $beto->post('entrar', ['correo' => 'dueno@pagitos.mx', 'clave' => 'claveVieja123']);
+    $ok(str_contains($r['cuerpo'], 'Tienda del equipo'), 'dueno reclama el negocio 1');
+    $ok(!str_contains($r['cuerpo'], 'Simular pago') && !str_contains($r['cuerpo'], 'modo de prueba'), 'negocio 1 en modo real (sin aviso de prueba)');
+
+    // ---------- Deudas y aislamiento ----------
+    $r = $beto->post('registrar', ['cliente' => 'Doña Lupe', 'concepto' => 'Tortillas', 'monto' => '120.50']);
+    $ok(aviso($r['cuerpo']) === 'Deuda guardada' && str_contains($r['cuerpo'], 'Doña Lupe'), 'registrar deuda con centavos');
+    $r = $beto->post('registrar', ['cliente' => 'X', 'concepto' => 'Y', 'monto' => '12.345']);
+    $ok(str_contains(aviso($r['cuerpo']), 'monto válido'), 'monto con 3 decimales rechazado');
+    $r = $beto->post('registrar', ['cliente' => '<script>alert(1)</script>', 'concepto' => 'XSS', 'monto' => '1']);
+    $ok(!str_contains($r['cuerpo'], '<script>alert(1)') && str_contains($r['cuerpo'], '&lt;script&gt;'), 'nombre con HTML se muestra escapado');
+    $deudaLupe = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Doña Lupe'")['id'];
+    $ok($fila('SELECT saldo_centavos AS s, negocio_id AS n FROM deudas WHERE id = ?', [$deudaLupe]) == ['s' => 12050, 'n' => 1], 'deuda en centavos y en el negocio 1');
+
+    $r = $ana->get();
+    $ok(!str_contains($r['cuerpo'], 'Doña Lupe'), 'Ana no ve las deudas del negocio 1');
+    $r = $ana->post('preparar', ['deuda_id' => $deudaLupe, 'monto' => '10']);
+    $ok(str_contains(aviso($r['cuerpo']), 'no encontrada'), 'Ana no puede cobrar una deuda ajena');
+    $ok((int)$fila('SELECT COUNT(*) AS n FROM cobros WHERE deuda_id = ?', [$deudaLupe])['n'] === 0, 'ningun cobro creado sobre la deuda ajena');
+
+    // ---------- Cobro real (pey falso): QR + link ----------
+    $r = $beto->post('preparar', ['deuda_id' => $deudaLupe, 'monto' => '200']);
+    $ok(str_contains(aviso($r['cuerpo']), 'supera'), 'no deja cobrar mas que el saldo');
+    $r = $beto->post('preparar', ['deuda_id' => $deudaLupe, 'monto' => '100']);
+    $cobro1 = codigoEn($r['post_ir'] ?? '');
+    $ok($cobro1 && str_contains($r['cuerpo'], 'Generar QR y link de pago'), 'preparar cobro real');
+    $ok(http('GET', "$base/index.php?cobro=$cobro1", null, [], "$tmp/ana.txt")['http'] === 302 || !str_contains($ana->get("?cobro=$cobro1")['cuerpo'], 'Doña Lupe'), 'Ana no abre el cobro del negocio 1 aunque tenga el codigo');
+    $r = $beto->post('confirmar', ['cobro_id' => $cobro1]);
+    $id1 = idDe($cobro1);
+    $c = $fila('SELECT estado, referencia, link_id, link_url, expira FROM cobros WHERE id = ?', [$id1]);
+    $ok($c['estado'] === 'pendiente' && $c['referencia'] === "idc$id1" && $c['link_id'] === "pl_$id1", 'confirmar genera QR y link con pey');
+    $ok(str_contains($r['cuerpo'], 'pay.pey.mx/l/' . $id1), 'la pantalla muestra el link de pago');
+    $log = array_map(fn($l) => json_decode($l, true), file("$tmp/pey.log", FILE_IGNORE_NEW_LINES));
+    $qr = $log[0]['cuerpo'] ?? [];
+    $ok(($log[0]['auth'] ?? '') === 'Bearer sk_prueba' && $qr['amount'] == 100 && $qr['expiration'] >= 360 && preg_match('/^\d{1,7}$/', $qr['numRef']) && $qr['metadata']['cobroId'] === (string)$id1, 'pey recibe monto en pesos, vencimiento >= 360 s, numRef y metadata');
+    $link = $log[1]['cuerpo'] ?? [];
+    $ok(str_starts_with($link['successUrl'] ?? '', 'https://') && ($link['clientReferenceId'] ?? '') === (string)$id1, 'link con successUrl https y referencia');
+    $ok(($log[0]['llave'] ?? '') !== '' && str_ends_with($log[0]['llave'], '-qr'), 'Idempotency-Key en el QR');
+    $r = $beto->post('confirmar', ['cobro_id' => $cobro1]);
+    $ok(count(file("$tmp/pey.log")) === 2, 'doble clic en confirmar no crea otro QR');
+
+    $j = json_decode(http('GET', "$base/index.php?estado=$cobro1", null, [], "$tmp/beto.txt")['cuerpo'], true);
+    $ok(($j['estado'] ?? '') === 'pendiente' && ($j['qr_vigente'] ?? false) === true && $j['qr_segundos_restantes'] > 500, 'polling de estado: pendiente con QR vigente');
+    $ok(http('GET', "$base/index.php?estado=$cobro1", null, [], "$tmp/ana.txt")['http'] === 404, 'polling de un cobro ajeno: 404');
+    $ok(http('GET', "$base/index.php?estado=$cobro1")['http'] === 401, 'polling sin sesion: 401');
+
+    // ---------- Webhook ----------
+    $pagoQr = ['type' => 'codi.qr.payment_received', 'amount' => 100, 'codiQrId' => "idc$id1", 'transactionId' => 'tx_qr_1', 'numRef' => (string)$id1, 'datePaid' => time(), 'metadata' => ['trackingKey' => 'abc']];
+    $ok($webhook($pagoQr, firmar(base64_encode('otro-secreto'), json_encode($pagoQr)))['http'] === 401, 'webhook con firma de otro secreto: 401');
+    $ok($webhook($pagoQr, firmar($secreto, json_encode($pagoQr), time() - 600))['http'] === 401, 'webhook con firma vieja (10 min): 401');
+    $cab = firmar($secreto, json_encode($pagoQr));
+    $ok(http('POST', "$base/webhook.php", json_encode(array_merge($pagoQr, ['amount' => 1])), $cab)['http'] === 401, 'webhook con cuerpo alterado: 401');
+    $ok($fila('SELECT estado FROM cobros WHERE id = ?', [$id1])['estado'] === 'pendiente', 'los rechazos no tocan el cobro');
+    $ok($webhook($pagoQr)['http'] === 204, 'webhook valido: 204');
+    $ok($fila('SELECT estado, pago_tardio FROM cobros WHERE id = ?', [$id1]) == ['estado' => 'pagado', 'pago_tardio' => 0] && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaLupe])['s'] === 2050, 'pago abona: saldo 20.50');
+    $ok($webhook($pagoQr)['http'] === 204 && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaLupe])['s'] === 2050, 'webhook repetido no abona dos veces');
+    $ok((int)$fila("SELECT COUNT(*) AS n FROM bitacora WHERE evento = 'webhook_duplicado' AND negocio_id = 1")['n'] === 1, 'repetido queda en la bitacora del negocio');
+    $ok($webhook(['type' => 'codi.qr.payment_received', 'amount' => 5, 'codiQrId' => 'no-existe', 'transactionId' => 'tx_x'])['http'] === 404, 'webhook de QR desconocido: 404');
+    $ok($webhook(['type' => 'codi.qr.payment_received', 'amount' => -5, 'codiQrId' => "idc$id1", 'transactionId' => 'tx_neg'])['http'] === 400, 'webhook con monto negativo: 400');
+    $ok($webhook(['type' => 'bank.account.updated'])['http'] === 204, 'evento que no es pago se ignora: 204');
+    $j = json_decode(http('GET', "$base/index.php?estado=$cobro1", null, [], "$tmp/beto.txt")['cuerpo'], true);
+    $ok(($j['estado'] ?? '') === 'pagado' && str_contains((string)$j['recibo_url'], 'recibo.php') && str_contains((string)$j['whatsapp_url'], 'wa.me'), 'polling ve pagado con recibo y WhatsApp');
+    $rr = http('GET', str_replace('https://pagitos.prueba', $base, $j['recibo_url']));
+    $ok($rr['http'] === 200 && str_contains($rr['cuerpo'], 'tx_qr_1') && str_contains($rr['cuerpo'], 'Abono parcial') && !str_contains($rr['cuerpo'], 'simulado'), 'recibo real con referencia de pey y abono parcial');
+
+    // Pago tardio: el cobro se cancela y despues llega el pago del link
+    $r = $beto->post('preparar', ['deuda_id' => $deudaLupe, 'monto' => '20.50']);
+    $cobro2 = codigoEn($r['post_ir'] ?? ''); $id2 = idDe($cobro2);
+    $beto->post('confirmar', ['cobro_id' => $cobro2]);
+    $r = $beto->post('cancelar_cobro', ['cobro_id' => $cobro2]);
+    $ok($fila('SELECT estado FROM cobros WHERE id = ?', [$id2])['estado'] === 'cancelado', 'cancelar cobro pendiente');
+    $pagoLink = ['type' => 'payment_link.status_updated', 'paymentLinkId' => "pl_$id2", 'status' => 'PAID', 'clientReferenceId' => (string)$id2, 'remainingAmount' => 0,
+        'transactions' => [['transactionId' => 'tx_link_2', 'paymentMethod' => 'CARD', 'amount' => 21.30, 'amountBreakdown' => ['base' => 20.50, 'tip' => 0, 'fee' => 0.80]]]];
+    $ok($webhook(['status' => 'PROCESSING'] + $pagoLink)['http'] === 204 && $fila('SELECT estado FROM cobros WHERE id = ?', [$id2])['estado'] === 'cancelado', 'link PROCESSING no abona');
+    $ok($webhook($pagoLink)['http'] === 204, 'webhook de link pagado: 204');
+    $c = $fila('SELECT c.estado, c.pago_tardio, d.saldo_centavos FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE c.id = ?', [$id2]);
+    $ok($c == ['estado' => 'pagado', 'pago_tardio' => 1, 'saldo_centavos' => 0], 'pago tardio de cobro cancelado: abona el monto base y se marca tardio');
+    $ok((int)$fila("SELECT monto_centavos AS m FROM pagos WHERE transaccion_id = 'tx_link_2'")['m'] === 2050, 'se abona el monto base, sin la comision');
+
+    // Pago mayor al saldo: no deja saldo negativo
+    $r = $beto->post('registrar', ['cliente' => 'Don Chuy', 'concepto' => 'Despensa', 'monto' => '50']);
+    $deudaChuy = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Don Chuy'")['id'];
+    $r = $beto->post('preparar', ['deuda_id' => $deudaChuy, 'monto' => '50']);
+    $cobro3 = codigoEn($r['post_ir'] ?? ''); $id3 = idDe($cobro3);
+    $beto->post('confirmar', ['cobro_id' => $cobro3]);
+    $ok($webhook(['type' => 'codi.qr.payment_received', 'amount' => 80, 'codiQrId' => "idc$id3", 'transactionId' => 'tx_mas'])['http'] === 204
+        && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaChuy])['s'] === 0, 'pago mayor al saldo deja saldo en 0, no negativo');
+
+    // pey caido: el cobro vuelve a 'preparado' y el saldo se libera
+    $r = $beto->post('registrar', ['cliente' => 'Mari', 'concepto' => 'Pan', 'monto' => '30']);
+    $deudaMari = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Mari'")['id'];
+    $r = $beto->post('preparar', ['deuda_id' => $deudaMari, 'monto' => '30']);
+    $cobro4 = codigoEn($r['post_ir'] ?? '');
+    touch("$tmp/pey-falla");
+    $r = $beto->post('confirmar', ['cobro_id' => $cobro4]);
+    unlink("$tmp/pey-falla");
+    $ok(str_contains(aviso($r['cuerpo']), 'pey no pudo crear el cobro') && $fila('SELECT estado FROM cobros WHERE id = ?', [idDe($cobro4)])['estado'] === 'preparado', 'pey caido: aviso claro y el cobro vuelve a preparado');
+    $r = $beto->post('confirmar', ['cobro_id' => $cobro4]);
+    $ok($fila('SELECT estado FROM cobros WHERE id = ?', [idDe($cobro4)])['estado'] === 'pendiente', 'reintento despues de la falla genera el QR');
+
+    // QR vencido: el saldo apartado se libera solo
+    $db->exec('UPDATE cobros SET expira = ' . (time() - 5) . ' WHERE id = ' . idDe($cobro4));
+    $db->exec("UPDATE cobros SET link_url = NULL, link_id = NULL WHERE id = " . idDe($cobro4));
+    $beto->get();
+    $ok($fila('SELECT estado FROM cobros WHERE id = ?', [idDe($cobro4)])['estado'] === 'expirado', 'cobro vencido pasa a expirado al abrir la pantalla');
+    $ok($webhook(['type' => 'codi.qr.payment_received', 'amount' => 30, 'codiQrId' => 'idc' . idDe($cobro4), 'transactionId' => 'tx_tarde'])['http'] === 204
+        && $fila('SELECT estado, pago_tardio FROM cobros WHERE id = ?', [idDe($cobro4)]) == ['estado' => 'pagado', 'pago_tardio' => 1], 'pago de QR vencido: se abona y queda tardio');
+
+    // ---------- Negocio simulado no llama a pey ----------
+    $antes = count(file("$tmp/pey.log"));
+    $r = $ana->post('registrar', ['cliente' => 'Cliente de Ana', 'concepto' => 'Fiado', 'monto' => '15']);
+    $deudaAna = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Cliente de Ana'")['id'];
+    $r = $ana->post('preparar', ['deuda_id' => $deudaAna, 'monto' => '15']);
+    $cobroAna = codigoEn($r['post_ir'] ?? '');
+    $ana->post('confirmar', ['cobro_id' => $cobroAna]);
+    $ok($fila('SELECT referencia FROM cobros WHERE id = ?', [idDe($cobroAna)])['referencia'] === 'SIM-' . idDe($cobroAna) && count(file("$tmp/pey.log")) === $antes, 'negocio simulado confirma sin llamar a pey');
+    $r = $beto->post('simular', ['cobro_id' => $cobro1]);
+    $ok(str_contains(aviso($r['cuerpo']), 'pantalla') || $fila('SELECT estado FROM cobros WHERE id = ?', [$id1])['estado'] === 'pagado', 'negocio real no puede simular pagos');
+
+    // ---------- MCP ----------
+    $mcp = function (string $token, string $metodo, array $params = [], int $id = 1) use ($base) {
+        $r = http('POST', "$base/mcp.php", json_encode(['jsonrpc' => '2.0', 'id' => $id, 'method' => $metodo, 'params' => $params]), ["Authorization: Bearer $token", 'Content-Type: application/json']);
+        return ['http' => $r['http'], 'cab' => $r['cab']] + (json_decode($r['cuerpo'], true) ?? []);
+    };
+    $herr = fn(array $r) => json_decode($r['result']['content'][0]['text'] ?? 'null', true);
+    $r = $mcp('malo', 'tools/list');
+    $ok($r['http'] === 401 && str_contains($r['cab'], 'resource_metadata='), 'MCP sin token: 401 con resource_metadata');
+    $r = $mcp($mcpFijo, 'initialize', ['protocolVersion' => '2025-06-18']);
+    $ok(($r['result']['serverInfo']['name'] ?? '') === 'pagitos', 'MCP initialize');
+    $nombres = array_column($mcp($mcpFijo, 'tools/list')['result']['tools'] ?? [], 'name');
+    $ok(in_array('preparar_cobro', $nombres, true) && !in_array('simular_pago', $nombres, true), 'MCP negocio real: sin simular_pago');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'registrar_deuda', 'arguments' => ['cliente' => 'Por MCP', 'concepto' => 'Refrescos', 'monto_centavos' => 4000]]));
+    $deudaMcp = $r['deuda_id'] ?? 0;
+    $ok($deudaMcp > 0 && (int)$fila('SELECT negocio_id AS n FROM deudas WHERE id = ?', [$deudaMcp])['n'] === 1, 'MCP registrar_deuda en el negocio 1');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'preparar_cobro', 'arguments' => ['deuda_id' => $deudaMcp, 'monto_centavos' => 4000]]));
+    $ok(str_contains($r['aprobar_url'] ?? '', '/index.php?aprobar=') && ($r['estado'] ?? '') === 'preparado', 'MCP preparar_cobro devuelve enlace para aprobar');
+    $r2 = $mcp($mcpFijo, 'tools/call', ['name' => 'confirmar_cobro', 'arguments' => ['cobro_id' => $r['cobro_id']]]);
+    $ok(($r2['result']['isError'] ?? false) === true && $fila('SELECT estado FROM cobros WHERE id = ?', [$r['cobro_id']])['estado'] === 'preparado', 'MCP no puede confirmar cobros reales');
+    $aprobar = substr($r['aprobar_url'], strlen('https://pagitos.prueba/index.php'));
+    $x = $beto->get($aprobar);
+    $ok(str_contains(http('GET', "$base/index.php$aprobar", null, [], "$tmp/beto.txt")['ir'], '?cobro=' . $r['cobro_id'] . '.'), 'el enlace de aprobar abre el cobro en la pantalla');
+    $anaSin = new Persona($base, "$tmp/anon.txt");
+    $x = http('GET', "$base/index.php$aprobar", null, [], "$tmp/anon.txt");
+    $ok($x['http'] === 303, 'aprobar sin sesion pide entrar primero');
+
+    // Token MCP de Ana: solo ve lo suyo
+    $r = $ana->post('token_crear', ['nombre' => 'Claude Code']);
+    preg_match('/(pgt_[0-9a-f]{48})/', $r['cuerpo'], $m);
+    $tokAna = $m[1] ?? '';
+    $ok($tokAna !== '', 'Ana crea un token MCP y lo ve una vez');
+    $ok(!str_contains($ana->get('?claude')['cuerpo'], $tokAna), 'el token no se vuelve a mostrar');
+    $nombres = array_column($mcp($tokAna, 'tools/list')['result']['tools'] ?? [], 'name');
+    $ok(in_array('simular_pago', $nombres, true), 'MCP negocio simulado: con simular_pago');
+    $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'consultar_deuda', 'arguments' => ['cliente' => 'Lupe']]));
+    $ok(($r['deudas'] ?? null) === [], 'token de Ana no ve deudas del negocio 1');
+    $r = $mcp($tokAna, 'tools/call', ['name' => 'consultar_cobro', 'arguments' => ['cobro_id' => $id1]]);
+    $ok(($r['result']['isError'] ?? false) === true, 'token de Ana no consulta cobros del negocio 1');
+    $r = $mcp($tokAna, 'tools/call', ['name' => 'preparar_cobro', 'arguments' => ['deuda_id' => $deudaLupe, 'monto_centavos' => 100]]);
+    $ok(($r['result']['isError'] ?? false) === true, 'token de Ana no prepara cobros sobre deudas ajenas');
+    $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'resumen_cobranza', 'arguments' => []]));
+    $ok(isset($r['cobrado']) && !in_array($id1, array_column($r['recientes'], 'cobro_id'), true), 'resumen_cobranza solo del negocio');
+    preg_match('/name="token_id" value="(\d+)"/', $ana->get('?claude')['cuerpo'], $m);
+    $ana->post('token_revocar', ['token_id' => $m[1] ?? '0']);
+    $ok($mcp($tokAna, 'tools/list')['http'] === 401, 'token revocado: 401');
+    $ok(($mcp($mcpFijo, 'tools/call', ['name' => 'registrar_deuda', 'arguments' => ['cliente' => 'x', 'concepto' => 'y', 'monto_centavos' => '100']])['result']['isError'] ?? false) === true, 'MCP rechaza monto como texto');
+
+    // ---------- OAuth (lo que hace claude.ai) ----------
+    $meta = json_decode(http('GET', "$base/.well-known/oauth-protected-resource")['cuerpo'], true);
+    $ok(str_ends_with($meta['resource'] ?? '', '/mcp.php'), 'metadatos del recurso protegido');
+    $as = json_decode(http('GET', "$base/.well-known/oauth-authorization-server")['cuerpo'], true);
+    $ok(($as['code_challenge_methods_supported'] ?? []) === ['S256'], 'metadatos del servidor OAuth con PKCE S256');
+    $ru = 'https://claude.ai/api/mcp/auth_callback';
+    $ok(http('POST', "$base/oauth/register", json_encode(['redirect_uris' => ['https://malo.example/cb']]), ['Content-Type: application/json'])['http'] === 400, 'registro OAuth rechaza redirect ajeno');
+    $cli = json_decode(http('POST', "$base/oauth/register", json_encode(['redirect_uris' => [$ru], 'client_name' => 'Claude']), ['Content-Type: application/json'])['cuerpo'], true);
+    $ok(!empty($cli['client_id']), 'registro dinamico de cliente');
+    $ver = rtrim(strtr(base64_encode(random_bytes(40)), '+/', '-_'), '=');
+    $cc = rtrim(strtr(base64_encode(hash('sha256', $ver, true)), '+/', '-_'), '=');
+    $q = http_build_query(['response_type' => 'code', 'client_id' => $cli['client_id'], 'redirect_uri' => $ru, 'state' => 'st1', 'code_challenge' => $cc, 'code_challenge_method' => 'S256']);
+    $pag = http('GET', "$base/oauth/authorize?$q");
+    preg_match('/name="req" value="([^"]+)"/', $pag['cuerpo'], $m);
+    $ok($pag['http'] === 200 && !empty($m[1]), 'pantalla de autorizar');
+    $mal = http('POST', "$base/oauth/authorize", ['req' => html_entity_decode($m[1]), 'correo' => 'ana@prueba.mx', 'clave' => 'mala', 'decision' => 'permitir']);
+    $ok($mal['http'] === 200 && str_contains($mal['cuerpo'], 'incorrectos'), 'autorizar con clave mala no da codigo');
+    $bien = http('POST', "$base/oauth/authorize", ['req' => html_entity_decode($m[1]), 'correo' => 'ana@prueba.mx', 'clave' => 'claveDeAna1', 'decision' => 'permitir']);
+    parse_str((string)parse_url($bien['ir'], PHP_URL_QUERY), $vuelta);
+    $ok(str_starts_with($bien['ir'], $ru) && ($vuelta['state'] ?? '') === 'st1' && !empty($vuelta['code']), 'autorizar devuelve code y state a claude.ai');
+    $tokMalo = http('POST', "$base/oauth/token", ['grant_type' => 'authorization_code', 'client_id' => $cli['client_id'], 'code' => $vuelta['code'], 'redirect_uri' => $ru, 'code_verifier' => str_repeat('a', 43)]);
+    $ok($tokMalo['http'] === 400, 'token con PKCE equivocado: 400');
+    $t = json_decode(http('POST', "$base/oauth/token", ['grant_type' => 'authorization_code', 'client_id' => $cli['client_id'], 'code' => $vuelta['code'], 'redirect_uri' => $ru, 'code_verifier' => $ver])['cuerpo'], true);
+    $ok(!empty($t['access_token']) && !empty($t['refresh_token']), 'token OAuth');
+    $r = $herr($mcp($t['access_token'], 'tools/call', ['name' => 'buscar_deudas', 'arguments' => ['estado' => 'todas']]));
+    $ok(isset($r['deudas']) && !in_array('Doña Lupe', array_column($r['deudas'], 'cliente'), true) && in_array('Cliente de Ana', array_column($r['deudas'], 'cliente'), true), 'OAuth de Ana solo ve el negocio de Ana');
+    $t2 = json_decode(http('POST', "$base/oauth/token", ['grant_type' => 'refresh_token', 'client_id' => $cli['client_id'], 'refresh_token' => $t['refresh_token']])['cuerpo'], true);
+    $ok(!empty($t2['access_token']) && $mcp($t2['access_token'], 'ping')['http'] === 200, 'refresh_token renueva el acceso');
+    $ok($mcp($t['refresh_token'], 'ping')['http'] === 401, 'refresh_token no sirve como access_token');
+
+    // ---------- Demo para jueces ----------
+    $juez = new Persona($base, "$tmp/juez.txt");
+    $r = $juez->post('demo');
+    $ok(str_contains($r['cuerpo'], 'Abarrotes La Esperanza') && str_contains($r['cuerpo'], 'Mari (vecina)'), 'demo abre con datos ficticios');
+    $ok(!str_contains($r['cuerpo'], 'Por MCP'), 'demo no ve la base real');
+    http('GET', "$base/index.php$aprobar", null, [], "$tmp/juez.txt");
+    $ok(str_contains(aviso($juez->get()['cuerpo']), 'Sal del demo'), 'demo no abre enlaces de aprobar del negocio real');
+
+    // ---------- Bitacora ----------
+    $j = json_decode(http('GET', "$base/index.php?bitacora=$cobro1", null, [], "$tmp/beto.txt")['cuerpo'], true);
+    $ev = array_column($j['eventos_cobro'] ?? [], 'evento');
+    $ok($ev === ['cobro_preparado', 'reserva_creada', 'qr_creado', 'link_creado', 'pago_recibido', 'webhook_duplicado'], 'bitacora del cobro completa y en orden');
+    $ok(!str_contains(json_encode($j), 'qrString') && !str_contains(json_encode($j), $secreto), 'bitacora sin secretos ni QR');
+    $ok(http('GET', "$base/index.php?bitacora=$cobro1", null, [], "$tmp/ana.txt")['http'] === 404, 'Ana no ve la bitacora del negocio 1');
+} catch (Throwable $e) {
+    $fallas++;
+    echo "FALLA excepcion: " . $e->getMessage() . ' en linea ' . $e->getLine() . "\n";
+}
+$errores = array_filter(file("$tmp/srv.log", FILE_IGNORE_NEW_LINES) ?: [], fn($l) => preg_match('/PHP (Fatal|Warning|Notice|Deprecated)/', $l));
+$ok(!$errores, 'sin warnings ni errores de PHP en el servidor' . ($errores ? ":\n  " . implode("\n  ", array_slice($errores, 0, 10)) : ''));
+echo $fallas ? "\n$fallas FALLAS\n" : "\nTodo bien\n";
+exit($fallas ? 1 : 0);
