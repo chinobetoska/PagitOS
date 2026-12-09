@@ -309,3 +309,23 @@ input::placeholder{color:var(--campo)}
 .modo-prueba details p{margin:8px 0 0}
 /* Estados en la lista de cobros con mayúscula inicial */
 .item .estado::first-letter{text-transform:uppercase}
+/* ===== Diseño (revisión 9 dic) ===== */
+/* Pantalla principal: en celular una columna con este orden; en computadora dos columnas */
+.escritorio{display:flex;flex-direction:column}
+.escritorio .col{display:contents}
+.escritorio .modo-prueba{order:0}.escritorio .tablero{order:1}.escritorio .nueva{order:2}
+.escritorio [data-cobranza]{order:3}.escritorio .laboratorio{order:4}.escritorio .recientes{order:5}
+/* Filtros: en celular una sola línea que se desliza, en vez de tres renglones */
+.chips{flex-wrap:nowrap;overflow-x:auto;margin-left:-16px;margin-right:-16px;padding:2px 16px 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;white-space:nowrap}
+/* Deudas: montos alineados a la derecha y acciones con espacio para el dedo */
+[data-cobranza] .linea strong{text-align:right;white-space:nowrap}
+[data-cobranza] article .apartado{margin-bottom:0}
+.borrar{display:flex;flex-wrap:wrap;gap:4px 14px}.borrar a{padding:4px 0}
+@media (min-width:1000px){
+  main.ancho{max-width:1120px;padding:24px 24px 40px}
+  .escritorio{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
+  .escritorio .col{display:block}
+  .chips{flex-wrap:wrap;overflow:visible;margin-left:0;margin-right:0;padding:2px 0 6px}
+}

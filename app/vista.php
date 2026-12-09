@@ -15,7 +15,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php">Diagnóstico pey</a><?php endif ?><a href="index.php?claude" title="Conectar PagitOS con Claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
 <?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
-<main>
+<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$cobro; ?>
+<main<?= $esTablero ? ' class="ancho"' : '' ?>>
 <?php if ($aviso): ?><p class="aviso<?= $avisoError ? ' error' : '' ?>" role="<?= $avisoError ? 'alert' : 'status' ?>"><?= e($aviso) ?></p><?php endif ?>
 <?php if ($registro): ?>
   <section><h1>Registra tu negocio en 30 segundos</h1>
@@ -196,14 +197,21 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php" data-volver>← Volver</a></p>
   </section>
 <?php else: ?>
+  <?php // Celular: una columna en este orden (order en CSS). Computadora: resumen, alta y cobros recientes a la izquierda; cobranza a la derecha. ?>
+  <div class="escritorio"><div class="col col-izq">
   <?php require __DIR__ . '/vista-tablero.php'; ?>
-  <section><h2>Nueva deuda o venta</h2>
+  <section class="nueva"><h2>Nueva deuda o venta</h2>
   <form method="post"><?= campo('registrar') ?>
     <label>Cliente<input name="cliente" maxlength="100" required autocomplete="off" placeholder="Ej. Doña Mari" value="<?= e($b('cliente')) ?>"></label>
     <label>Concepto<input name="concepto" maxlength="200" required autocomplete="off" placeholder="Ej. Despensa de la semana" value="<?= e($b('concepto')) ?>"></label>
     <label>Monto (MXN)<input name="monto" inputmode="decimal" placeholder="Ej. 80.50" required pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e($b('monto')) ?>"></label>
     <button>Guardar</button>
   </form></section>
+  <?php if ($recientes): ?><section class="recientes"><h2>Cobros recientes</h2>
+  <?php foreach ($recientes as $c): ?>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= e($et) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+  <?php endforeach ?></section><?php endif ?>
+  </div><div class="col col-der">
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
   <section data-cobranza><h2><?= e(FILTROS_COBRANZA[$filtro]) ?><?php if ($deudas): ?> <span class="total"><span data-total-n><?= count($deudas) ?></span> · <b><?= pesos(array_sum(array_map(fn($d) => (int)$d['saldo_centavos'], $deudas))) ?></b></span><?php endif ?></h2>
   <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button>Buscar</button></form>
@@ -216,8 +224,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <article data-tipo="<?= e($d['tipo']) ?>" data-texto="<?= e($d['cliente'] . ' ' . $d['concepto']) ?>">
       <div class="linea"><span><b><?= e($d['cliente']) ?></b><br><small><?= e($d['concepto']) ?></small><br><span class="badge-tipo <?= e($d['tipo']) ?>"><?= e($etiquetasTipo[$d['tipo']]) ?></span></span>
         <strong><?= pesos($d['saldo_centavos']) ?><?php if ($d['tipo'] === 'parcial' || $d['tipo'] === 'reserva'): ?><br><small class="de-total">de <?= pesos($d['monto_original_centavos']) ?></small><?php endif ?></strong></div>
-      <?php if ($d['apartado_centavos'] > 0): ?><p class="apartado"><small>Apartado en un cobro vigente: <b><?= pesos($d['apartado_centavos']) ?></b> · libre para cobrar: <b><?= pesos($d['disponible_centavos']) ?></b></small></p><?php endif ?>
-      <p class="borrar"><?php if ($d['tipo'] !== 'liquidada'): ?><a class="wa" href="<?= e(whatsapp('Hola ' . $d['cliente'] . ', te recuerdo que tienes un saldo pendiente de ' . pesos($d['saldo_centavos']) . ' en ' . $negocio . ' (' . $d['concepto'] . '). Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.')) ?>" target="_blank" rel="noopener">Recordar por WhatsApp</a> · <?php endif ?><a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
+      <?php if ($d['apartado_centavos'] > 0 && $d['disponible_centavos'] > 0): ?><p class="apartado"><small>Apartado en un cobro vigente: <b><?= pesos($d['apartado_centavos']) ?></b> · libre para cobrar: <b><?= pesos($d['disponible_centavos']) ?></b></small></p><?php endif ?>
+      <p class="borrar"><?php if ($d['tipo'] !== 'liquidada'): ?><a class="wa" href="<?= e(whatsapp('Hola ' . $d['cliente'] . ', te recuerdo que tienes un saldo pendiente de ' . pesos($d['saldo_centavos']) . ' en ' . $negocio . ' (' . $d['concepto'] . '). Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.')) ?>" target="_blank" rel="noopener">Recordar por WhatsApp</a><?php endif ?><a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
       <?php if ($d['tipo'] !== 'liquidada' && $d['disponible_centavos'] > 0): ?>
       <form method="post" class="fila"><?= campo('preparar', ['deuda_id' => $d['deuda_id']]) ?>
         <input name="monto" inputmode="decimal" aria-label="Monto a cobrar" pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e(number_format($d['disponible_centavos'] / 100, 2, '.', '')) ?>" required><button>Cobrar</button>
@@ -233,10 +241,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <form method="post" class="caso"><?= campo('caso_borde', ['caso' => $k]) ?><button class="sec"><?= e(CASOS_BORDE[$k][0]) ?></button><small><?= e($desc) ?></small></form>
     <?php endforeach ?>
   </section><?php endif ?>
-  <?php if ($recientes): ?><section><h2>Cobros recientes</h2>
-  <?php foreach ($recientes as $c): ?>
-    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= e($et) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
-  <?php endforeach ?></section><?php endif ?>
+  </div></div>
 <?php endif ?>
 </main>
 <?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza'] as $js): ?>
