@@ -414,3 +414,94 @@ button.grande{background:linear-gradient(180deg,#3567ea,var(--accion));box-shado
 @media (min-width:1000px){section{padding:24px}}
 @media (max-width:420px){header{padding:10px 12px}.menu a,.menu .liga{padding:0 8px}}
 section.recibo{padding:0;overflow:hidden}
+/* ===== Íconos, menú en celular, avisos y laboratorio (revisión 9 dic, tarde) ===== */
+.ico{flex:0 0 auto;width:18px;height:18px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.liga{display:inline-flex;align-items:center;gap:6px}
+.menu a{gap:6px}.menu .ico{width:16px;height:16px;opacity:.85}
+.borrar a{display:inline-flex;align-items:center;gap:5px}.borrar .ico{width:15px;height:15px}
+a.boton{display:flex;align-items:center;justify-content:center;gap:8px}
+.estado{display:inline-flex;align-items:center;gap:4px}.estado .ico{width:13px;height:13px;stroke-width:2.6}
+.fila button .ico{width:17px;height:17px}
+/* Menú: en celular se pliega en un botón (solo si cargó interfaz.js) */
+.menu-boton{width:auto;min-height:40px;padding:0 12px;border:1px solid #ffffff26;border-radius:10px;background:#ffffff12;color:#fff;font-size:.92rem;box-shadow:none}
+.menu-boton:hover{background:#ffffff1f;filter:none;transform:none;box-shadow:none}
+.menu-boton[aria-expanded=true]{background:#ffffff26}
+header.con-menu{position:sticky}
+@media (min-width:641px){.menu-boton{display:none!important}}
+@media (max-width:640px){
+  header.con-menu .negocio{max-width:calc(100vw - 170px);white-space:normal;overflow:visible;line-height:1.25}
+  header.con-menu .menu{display:none;position:absolute;top:calc(100% + 8px);right:12px;z-index:30;min-width:220px;flex-direction:column;align-items:stretch;gap:2px;padding:8px;
+    border:1px solid #ffffff1f;border-radius:16px;background:linear-gradient(160deg,#0f2350,#16306a);box-shadow:0 18px 40px -12px rgb(10 22 48/.6)}
+  header.con-menu .menu.abierto{display:flex;animation:entra .18s ease both}
+  header.con-menu .menu a,header.con-menu .menu .liga{width:100%;justify-content:flex-start;min-height:46px;padding:0 12px}
+  header.con-menu .menu form{width:100%;margin:0;border-top:1px solid #ffffff1a;padding-top:2px}
+}
+/* Avisos que se pueden cerrar */
+.aviso.cerrable{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.aviso.cerrable>span{flex:1}
+.cerrar-aviso{flex:0 0 auto;width:32px;min-height:32px;height:32px;margin:-4px -4px -4px 0;padding:0;border-radius:8px;background:none;color:var(--gris);box-shadow:none}
+.cerrar-aviso:hover{background:var(--seguro);color:var(--tinta);filter:none;transform:none;box-shadow:none}
+/* Laboratorio: plegable y sobrio */
+.laboratorio{display:block;margin-bottom:18px;padding:0;border:1px solid rgb(10 22 48/.07);border-radius:20px;background:var(--papel);box-shadow:var(--sombra)}
+.laboratorio summary{display:flex;align-items:center;gap:12px;padding:16px 20px;cursor:pointer;list-style:none;color:var(--tinta)}
+.laboratorio summary::-webkit-details-marker{display:none}
+.laboratorio summary>.ico{width:36px;height:36px;padding:8px;border-radius:10px;background:var(--seguro);color:var(--accion)}
+.laboratorio summary span{flex:1;display:flex;flex-direction:column}
+.laboratorio summary small{font-size:.8rem}
+.laboratorio summary::after{content:"";width:9px;height:9px;margin-right:4px;border-right:2px solid var(--gris);border-bottom:2px solid var(--gris);transform:rotate(45deg);transition:transform .2s}
+.laboratorio[open] summary::after{transform:rotate(-135deg)}
+.laboratorio[open] summary{border-bottom:1px solid var(--borde)}
+.laboratorio>p,.laboratorio .caso{margin-left:20px;margin-right:20px}
+.laboratorio>p{margin-top:14px;color:var(--gris)}
+.laboratorio .caso{padding:10px 0;border-top:1px solid var(--borde)}
+.laboratorio .caso:last-child{margin-bottom:14px}
+.laboratorio .caso small{color:var(--gris)}
+.laboratorio .caso button{min-height:42px;padding:8px 16px}
+.laboratorio h2,.laboratorio>p{color:var(--gris)}
+/* ===== Modo oscuro (sigue al teléfono o la computadora; al imprimir siempre claro) ===== */
+@media screen and (prefers-color-scheme:dark){
+  :root{--fondo:#0a0f1c;--papel:#111a2e;--tinta:#e6eaf3;--tinta-2:#c5cddc;--gris:#97a3b8;--borde:#1f2a44;--borde-fuerte:#2d3b5c;--campo:#7b879c;
+    --seguro:#14213f;--seguro-borde:#22366a;--barra:#e6ecfa;--rojo:#f87171;--rojo-fondo:#2d1518;
+    --esmeralda-claro:#0f2b22;--esmeralda-tinta:#6ee7b7;--ambar-claro:#2a2112;--ambar-tinta:#f6c56a;--coral-claro:#2d1520;--coral-tinta:#fda4af;
+    --sombra:0 1px 1px rgb(0 0 0/.3),0 12px 30px -12px rgb(0 0 0/.6)}
+  body{background:radial-gradient(1200px 420px at 50% -120px,#13224a,transparent 70%),var(--fondo)}
+  a{color:#8fb0ff}a:hover{color:#b3cbff}
+  header{background:linear-gradient(120deg,#060c1a 0%,#0b1838 60%,#12285a 100%);border-bottom-color:#ffffff12}
+  .sim{background:#231b0c;border-bottom-color:#3a2d12;color:#f6c56a}
+  section,.laboratorio{background:var(--papel);border-color:#ffffff12}
+  input{background:#0c1426;border-color:#2d3b5c;color:var(--tinta)}
+  input:hover{border-color:#43537a}input:focus{background:#0e1830}
+  button.sec{background:#14203a;border-color:#2d3b5c;color:var(--tinta)}
+  button.sec:hover{background:#14203a;border-color:#8fb0ff;color:#b3cbff}
+  .aviso{background:#121c33;border-color:#24345a}
+  .aviso.error{background:var(--rojo-fondo);border-color:#5a2328;color:#fca5a5}
+  .portada,.tablero .cifras>div:first-child{background:radial-gradient(420px 220px at 100% 0,#2a4fa866,transparent 70%),linear-gradient(150deg,#0b1736,#13285a)}
+  .portada,.tablero .cifras>div:first-child strong{color:#fff}
+  .pasos-portada li::before,.tablero .top li:first-child::before{color:#0a1630}
+  .tablero .cifras>div{background:#0f182c;border-color:#ffffff12}
+  .tablero .top li::before,.chip small{background:#1a2747;color:var(--tinta)}
+  .chip{background:#111a2e;border-color:#2d3b5c;color:var(--tinta-2)}
+  .chip.activo{background:#2453d6;border-color:#2453d6;color:#fff}
+  .recientes .item:hover{background:#16213b}
+  .centro:has(>.monto),.cobro{background:linear-gradient(180deg,#14203d,var(--papel) 45%)}
+  .estado{background:#1a2440;color:var(--tinta-2)}
+  .estado.pendiente{background:#2a2112;color:#f6c56a}
+  .estado.pagado{background:#0f2b22;color:#6ee7b7}
+  .estado.vencido,.estado.expirado,.estado.cancelado{background:#2d1520;color:#fda4af;border-color:#5a2433}
+  .badge-tipo.reserva{background:transparent}
+  .badge-tipo.parcial{border-color:#5a4417}
+  .modo-prueba{background:#1f190c;border-color:#3a2d12}
+  .bitacora,.enlace-caja,.desglose{background:#0f182c;border-color:var(--borde)}
+  .linea-tiempo li::before{box-shadow:0 0 0 3px #0f182c}
+  .seguimiento{background:#14213f;border-color:#22366a;color:var(--tinta)}
+  .boton-seguimiento{background:#0c1426;color:var(--tinta);border-color:#4f7cff}
+  .cuenta{background:#2a2112;border-color:#5a4417}
+  .panel-demo,.resultado-caso{background:#1f190c;border-color:#6b4f12}
+  a.boton.ver{background:#1a2747}
+  code{background:#1a2747}
+  .cerrar-aviso:hover{background:#1a2747}
+  .qr{background:#fff;color:#0a1630}
+}
+.item .estado>span{display:inline-block}.item .estado>span::first-letter{text-transform:uppercase}
+@media screen and (prefers-color-scheme:dark){.borrar a.wa,a.wa{color:#4ade80}.borrar a{color:#f87171}}

@@ -73,3 +73,27 @@ function fechaMx(?string $utc): string {
         return $f->format('j') . ' ' . $meses[(int)$f->format('n') - 1] . ' ' . $f->format('Y, H:i');
     } catch (Throwable) { return ''; }
 }
+
+// Iconos de linea (24x24, toman el color del texto). Decorativos: el texto de al lado ya dice que hacen.
+function icono(string $n): string {
+    static $trazos = [
+        'buscar'  => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+        'mas'     => '<path d="M12 5v14M5 12h14"/>',
+        'qr'      => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+        'whatsapp'=> '<path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.2A8.5 8.5 0 1 1 20 11.5Z"/><path d="M9 8.5c0 3.5 2.5 6.5 6.5 6.5l1-1.6-2-1-1 1c-1.2-.5-2.4-1.7-2.9-2.9l1-1-1-2L9 8.5Z"/>',
+        'basura'  => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+        'chispa'  => '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+        'salir'   => '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+        'pulso'   => '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+        'menu'    => '<path d="M4 7h16M4 12h16M4 17h16"/>',
+        'cerrar'  => '<path d="M6 6l12 12M18 6 6 18"/>',
+        'reloj'   => '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+        'check'   => '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+        'matraz'  => '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9"/>',
+    ];
+    return '<svg class="ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . ($trazos[$n] ?? '') . '</svg>';
+}
+// Icono para el estado visible de un cobro (pendiente, pagado, vencido o cancelado)
+function iconoEstado(string $clase): string {
+    return icono(['pagado' => 'check', 'pendiente' => 'reloj', 'preparado' => 'reloj'][$clase] ?? 'cerrar');
+}
