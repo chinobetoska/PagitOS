@@ -329,3 +329,89 @@ input::placeholder{color:var(--campo)}
   .escritorio .col{display:block}
   .chips{flex-wrap:wrap;overflow:visible;margin-left:0;margin-right:0;padding:2px 0 6px}
 }
+/* ===== Acabado premium (revisión 9 dic) =====
+   Misma paleta Azul Confianza, más profundidad: azul noche, acento dorado discreto, sombras suaves y tipografía más firme. */
+:root{--barra:#0a1630;--barra-2:#16306a;--oro:#e2b857;--oro-2:#b98a2e;--accion:#2453d6;--accion-hover:#1c43b5;
+  --sombra:0 1px 1px rgb(10 22 48/.04),0 10px 28px -10px rgb(10 22 48/.14);--anillo:0 0 0 4px rgb(36 83 214/.16)}
+body{background:radial-gradient(1200px 420px at 50% -120px,#e4ebfb,transparent 70%),#f4f6fb;letter-spacing:-.005em;-webkit-font-smoothing:antialiased}
+/* Encabezado */
+header{position:sticky;top:0;z-index:20;min-height:64px;padding:10px 20px;border-bottom:1px solid #ffffff14;
+  background:linear-gradient(120deg,var(--barra) 0%,#0f2350 60%,var(--barra-2) 100%);box-shadow:0 8px 24px -12px rgb(10 22 48/.5)}
+.sello-marca{display:inline-flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:700;letter-spacing:-.02em}
+.logo{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;font-size:1.05rem;font-weight:800;color:var(--barra);
+  background:linear-gradient(145deg,#f6dc95,var(--oro) 45%,var(--oro-2));box-shadow:inset 0 1px 0 #fff8,0 4px 12px -2px #e2b85766}
+header .negocio{margin:1px 0 0 42px;max-width:min(52vw,320px);color:#c7d4f2;font-size:.8rem;font-weight:500;letter-spacing:0}
+header>small.negocio{margin:0}
+.menu{gap:4px}
+.menu a,.menu .liga{min-height:40px;padding:0 12px;border-radius:10px;color:#e6ecfa;font-size:.92rem;font-weight:600;transition:background .2s,color .2s}
+.menu a:hover,.menu .liga:hover{background:#ffffff17;color:#fff;text-decoration:none}
+/* Aviso de modo */
+.sim{padding:9px 16px;background:#fff7e3;border-bottom:1px solid #f1deb0;color:#7a4b00;font-size:.8rem;letter-spacing:.01em}
+.sim::before{content:"";display:inline-block;width:7px;height:7px;margin:0 8px 1px 0;border-radius:50%;background:var(--ambar-vivo);box-shadow:0 0 0 3px #f59e0b33}
+/* Tarjetas */
+main{padding-top:20px}
+section{border:1px solid rgb(10 22 48/.07);border-radius:20px;padding:20px;margin-bottom:18px;box-shadow:var(--sombra)}
+h1,h2{color:var(--barra);font-weight:650;letter-spacing:-.015em}
+h2{font-size:1.06rem}
+/* Campos y botones */
+label{font-size:.8rem;color:var(--tinta-2);letter-spacing:.01em}
+input{min-height:50px;border:1px solid #d3dae6;background:#f8fafd;transition:border-color .2s,box-shadow .2s,background .2s}
+input:hover{border-color:#aeb9cc}
+input:focus{outline:none;border-color:var(--accion);background:#fff;box-shadow:var(--anillo)}
+input:focus-visible{outline:none}
+button{min-height:50px;border:0;background:linear-gradient(180deg,#3567ea,var(--accion));
+  box-shadow:inset 0 1px 0 #ffffff33,0 6px 16px -6px rgb(36 83 214/.6);transition:transform .15s,box-shadow .2s,filter .2s}
+button:hover{background:linear-gradient(180deg,#3567ea,var(--accion));filter:brightness(1.07);transform:translateY(-1px);box-shadow:inset 0 1px 0 #ffffff33,0 10px 22px -8px rgb(36 83 214/.7)}
+button:active{transform:none}
+button.sec{border:1px solid #d3dae6;background:#fff;color:var(--barra);box-shadow:0 1px 2px rgb(10 22 48/.06)}
+button.sec:hover{background:#fff;border-color:var(--accion);color:var(--accion);filter:none}
+button.peligro{background:linear-gradient(180deg,#b42323,var(--rojo));box-shadow:0 6px 16px -6px rgb(153 27 27/.55)}
+.liga,.liga:hover,.boton-seguimiento,.boton-seguimiento:hover{box-shadow:none;transform:none;filter:none}
+.liga{background:none}
+.laboratorio .caso button,.panel-demo button{transform:none}
+/* Portada */
+.portada{position:relative;overflow:hidden;padding:26px 22px 22px;border:0;color:#fff;
+  background:radial-gradient(420px 220px at 100% 0,#2a4fa8aa,transparent 70%),linear-gradient(150deg,var(--barra),#122a5e)}
+.portada::after{content:"";position:absolute;right:-60px;top:-60px;width:180px;height:180px;border-radius:50%;border:1px solid #e2b85733}
+.portada h1{position:relative;font-size:1.6rem;line-height:2rem;letter-spacing:-.025em}
+.portada p{position:relative;color:#c9d6f3}
+.pasos-portada li{background:#ffffff0d;border:1px solid #ffffff1a;border-radius:14px;color:#c9d6f3}
+.pasos-portada li::before{background:linear-gradient(145deg,#f6dc95,var(--oro));color:var(--barra)}
+/* Tablero */
+.tablero .cifras>div{position:relative;padding:14px 16px;border-radius:16px;background:#fff;border:1px solid rgb(10 22 48/.08)}
+.tablero .cifras>div:first-child{border:0;color:#fff;background:radial-gradient(220px 120px at 100% 0,#2a4fa899,transparent 70%),linear-gradient(150deg,var(--barra),#15306b)}
+.tablero .cifras>div:first-child small{color:#c9d6f3}
+.tablero .cifras>div:first-child small:first-child{color:var(--oro)}
+.tablero .cifras>div:first-child strong{color:#fff}
+.tablero .cifras>div:last-child strong{color:var(--esmeralda-tinta)}
+.tablero .cifras small:first-child{font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.tablero .cifras strong{font-size:1.7rem;line-height:2.2rem;font-weight:700;letter-spacing:-.03em}
+.tablero .top{list-style:none;padding:0;counter-reset:top}
+.tablero .top li{counter-increment:top;display:flex;align-items:center;gap:10px;padding:9px 0}
+.tablero .top li::before{content:counter(top);flex:0 0 24px;height:24px;border-radius:8px;background:#eef2fb;color:var(--barra);font-size:.75rem;font-weight:700;text-align:center;line-height:24px}
+.tablero .top li:first-child::before{background:linear-gradient(145deg,#f6dc95,var(--oro));}
+.tablero .top a{color:var(--tinta);font-weight:600;text-decoration:none}
+.tablero .top a:hover{color:var(--accion)}
+.tablero .top strong{float:none;margin-left:auto}
+/* Cobranza */
+.chip{border-color:#dbe1ec;background:#fff;color:var(--tinta-2);transition:border-color .2s,background .2s}
+.chip:hover{border-color:#aeb9cc}
+.chip.activo{background:var(--barra);border-color:var(--barra)}
+.chip small{background:#eef2fb;color:var(--barra)}
+[data-cobranza] article{padding:16px 0}
+[data-cobranza] .linea b{font-weight:650}
+[data-cobranza] .linea strong{font-size:1.06rem;font-weight:700;color:var(--barra);letter-spacing:-.01em}
+.borrar a{font-weight:600;text-decoration:none}.borrar a:hover{text-decoration:underline}
+h2 .total b{color:var(--barra)}
+/* Cobros recientes */
+.recientes .item{margin:0 -10px;padding:12px 10px;border-radius:12px;border-top-color:transparent;box-shadow:0 -1px 0 var(--borde);transition:background .2s}
+.recientes .item:hover{background:#f4f7fd}
+.recientes .item strong{color:var(--barra)}
+/* Avisos y ficha del cobro */
+.aviso{border-radius:14px;box-shadow:0 1px 2px rgb(10 22 48/.05)}
+.centro:has(>.monto),.cobro{background:linear-gradient(180deg,#f3f6fe,#fff 45%)}
+.monto{color:var(--barra)}
+button.grande{background:linear-gradient(180deg,#3567ea,var(--accion));box-shadow:inset 0 1px 0 #ffffff33,0 10px 24px -8px rgb(36 83 214/.65)}
+@media (min-width:1000px){section{padding:24px}}
+@media (max-width:420px){header{padding:10px 12px}.menu a,.menu .liga{padding:0 8px}}
+section.recibo{padding:0;overflow:hidden}

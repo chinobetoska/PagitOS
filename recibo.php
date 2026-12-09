@@ -57,7 +57,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 </head>
 <body>
-<header><b>🦎 PagitOS</b><small class="negocio">Comprobante digital</small></header>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">P</span>PagitOS</span></b><small class="negocio">Comprobante digital</small></header>
 <?php if ($r && $simulado): ?><p class="sim">Comprobante de prueba: este pago fue simulado</p><?php endif ?>
 <main>
 <?php if ($error): ?>

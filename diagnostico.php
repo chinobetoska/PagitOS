@@ -37,7 +37,7 @@ $icono = ['ok' => '✅', 'aviso' => '⚠️', 'mal' => '❌', 'info' => 'ℹ️'
 <link rel="stylesheet" href="<?= e(asset('diagnostico.css')) ?>">
 </head>
 <body>
-<header><b>🦎 PagitOS <small class="negocio">Diagnóstico de cobros reales</small></b><span class="menu"><a href="index.php">Volver</a></span></header>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">P</span>PagitOS</span> <small class="negocio">Diagnóstico de cobros reales</small></b><span class="menu"><a href="index.php">Volver</a></span></header>
 <main class="diag">
 <p class="diag-resumen <?= $listo ? 'listo' : 'falta' ?>"><?= $listo ? 'Listo para cobros CoDi reales.' : 'Todavía no está listo para cobros reales. Revisa lo marcado con ❌ o ⚠️.' ?></p>
 <?php $g = null; foreach ($r as $x): if ($x['g'] !== $g): if ($g !== null) echo '</ul>'; $g = $x['g']; ?>
