@@ -48,7 +48,9 @@ Antes de usarla, confirma con pey (soporte o el canal de la hackatón) que está
 | `DEMO` / `DEBUG` | `"false"` | ✅ |
 
 Además, en la base: el **negocio 1 en modo `real`** (pasa solo cuando el dueño entra con su correo y la clave de
-`UI_PASSWORD_HASH`) y las columnas de `3-dx-mysql.sql` aplicadas. El diagnóstico revisa las dos cosas.
+`UI_PASSWORD_HASH`) y todos los esquemas de `app/esquemas/` importados (`mysql-resiliencia.sql`, `mysql-link.sql`,
+`mysql-link-id.sql`, `mysql-multinegocio.sql` y `mysql-bitacora.sql` agregan las columnas que se revisan).
+El diagnóstico revisa las dos cosas y, si falta una columna, dice qué archivo importar.
 
 **URL del webhook a registrar en pey:** `https://pagitos.chinobetoska.com/webhook.php`
 
@@ -89,7 +91,7 @@ es para entregar algo que se pueda evaluar y dejar constancia de que el equipo h
 3. Guardar evidencia: captura del correo o ticket de la solicitud a pey con fecha, y del portal mostrando la cuenta
    "en registro con Banxico".
 
-Texto para `ENTREGA.md` (solo si aplica el punto 2):
+Borrador completo en `ENTREGA.md` (llenar los `[...]`). Texto para el punto 2:
 
 > **Estado de la integración con pey.** PagitOS genera cobros CoDi por QR (`POST /codi/qr`) y link de pago
 > (`POST /payment-link/create`) en la API de producción de pey, y registra el pago con el webhook firmado
