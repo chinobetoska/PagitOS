@@ -158,3 +158,9 @@ function mensajeCuenta(string $cliente, int $saldo, string $negocio, string $url
     return 'Hola ' . $cliente . ', aquí puedes ver tu cuenta' . ($negocio !== '' ? ' en ' . $negocio : '')
         . ($saldo > 0 ? ' (saldo: ' . pesos($saldo) . ') y pagar con CoDi desde la app de tu banco, sin comisión' : '') . ': ' . $url;
 }
+
+// Boton de regreso arriba de cada pantalla. Con $atras el navegador regresa a la pagina anterior de PagitOS
+// (interfaz.js / recibo.js); si se abrio directo (link de WhatsApp, pestaña nueva), va a $href.
+function botonVolver(string $href, string $texto = 'Volver', bool $atras = true): string {
+    return '<p class="migas noimprimir"><a href="' . e($href) . '"' . ($atras ? ' data-atras' : '') . '>' . icono('flecha') . e($texto) . '</a></p>';
+}
