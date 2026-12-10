@@ -1,6 +1,15 @@
 // Interfaz: menú desplegable en celular y avisos que se pueden cerrar.
 // Sin JS todo sigue visible: el menú se ve completo y los avisos se quedan.
 (function () {
+  // Botones "Volver" (data-atras): si la pagina anterior de esta pestaña fue de PagitOS, regresa a ella
+  // como la flecha del navegador; si se abrio directo, sigue el enlace normal.
+  var anterior = null;
+  try { anterior = sessionStorage.getItem('pagitos-actual'); sessionStorage.setItem('pagitos-actual', location.href); } catch (e) {}
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest('[data-atras]');
+    if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (anterior && anterior !== location.href && history.length > 1) { ev.preventDefault(); history.back(); }
+  });
   var boton = document.querySelector('[data-menu-boton]');
   var menu = document.getElementById('menu');
   var encabezado = boton && boton.closest('header');

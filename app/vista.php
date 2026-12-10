@@ -55,9 +55,10 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <form method="post"><?= campo('demo') ?><button class="sec">Probar demo</button></form>
   </section><?php endif ?>
 <?php elseif ($fatal): ?>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <p class="aviso"><?= e($fatal) ?></p>
 <?php elseif ($claude): ?>
-  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <section class="claude-pagina">
     <div class="claude-tope"><span class="claude-sello" aria-hidden="true"><?= icono('chispa') ?></span>
       <div><h1>Conectar con Claude</h1><p>Lleva tu cobranza platicando: Claude anota deudas, te dice cómo vas y prepara cobros. Tú confirmas siempre los cobros en esta pantalla.</p></div></div>
@@ -94,6 +95,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </section>
   <?php endif ?>
 <?php elseif ($borrar): ?>
+  <?= botonVolver('index.php') ?>
   <section class="centro">
     <h2>¿Borrar esta deuda?</h2>
     <p><b><?= e($borrar['cliente']) ?></b> · <?= e($borrar['concepto']) ?></p>
@@ -106,6 +108,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php">No, volver</a></p>
   </section>
 <?php elseif ($cancelar): ?>
+  <?= botonVolver('index.php?cobro=' . $cancelar['codigo'], 'Volver al cobro') ?>
   <section class="centro">
     <h2>¿Cancelar este cobro?</h2>
     <p><?= e($cancelar['cliente']) ?> · <?= e($cancelar['concepto']) ?></p>
@@ -116,7 +119,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php?cobro=<?= e($cancelar['codigo']) ?>">No, volver</a></p>
   </section>
 <?php elseif ($datosNegocio): ?>
-  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <section class="ajustes">
     <h1>Ajustes del negocio</h1>
     <form method="post"><?= campo('ajustes') ?>
@@ -133,6 +136,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="sutil">Modo de cobro: <b><?= e(($datosNegocio['modo'] ?? '') === 'real' && !$sim ? 'real (CoDi con pey)' : 'simulado (pruebas)') ?></b></p>
   </section>
 <?php elseif ($editar): ?>
+  <?= botonVolver('index.php?cliente=' . rawurlencode($editar['cliente']), 'Volver a ' . $editar['cliente']) ?>
   <section class="centro editar-form">
     <p class="icono-grande" aria-hidden="true"><?= icono('lapiz') ?></p>
     <h1>Editar deuda</h1>
@@ -150,7 +154,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php?cliente=<?= e(rawurlencode($editar['cliente'])) ?>">← Volver</a></p>
   </section>
 <?php elseif ($recordar !== null): ?>
-  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <section class="recordatorios">
     <h1>Recordatorios</h1>
     <?php if (!$recordar): ?><p class="vacio">Nadie te debe. ¡Todo al corriente!</p><?php else: ?>
@@ -168,6 +172,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <?php endif ?>
   </section>
 <?php elseif ($efectivo): ?>
+  <?= botonVolver('index.php?cliente=' . rawurlencode($efectivo['cliente']), 'Volver a ' . $efectivo['cliente']) ?>
   <section class="centro efectivo-form">
     <p class="icono-grande" aria-hidden="true"><?= icono('billete') ?></p>
     <h1>Registrar pago en efectivo</h1>
@@ -186,7 +191,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </section>
 <?php elseif ($ficha): ?>
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
-  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <section class="ficha">
     <div class="ficha-tope">
       <span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($ficha['cliente'], 0, 1))) ?></span>
@@ -219,7 +224,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['concepto']) ?><br><small><?= e(fechaMx($c['creado'])) ?></small> <span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
   <?php endforeach ?></section><?php endif ?>
 <?php elseif ($historial !== null): ?>
-  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <?= botonVolver('index.php', 'Volver al inicio', false) ?>
   <section class="historial">
     <h1>Historial de cobros</h1>
     <div class="cifras-ficha">
@@ -252,6 +257,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   <?php // Se vigila tambien vencido/cancelado: si aun llega el pago (tardio) la pantalla lo muestra sola
     $vigilar = in_array($cobro['estado'], ['preparado', 'pendiente', 'expirado', 'cancelado'], true);
     $tardio = $cobro['estado'] === 'pagado' && !empty($cobro['pago_tardio']); ?>
+  <?= botonVolver('index.php', 'Volver a la lista') ?>
   <h1 class="solo-lector">Cobro a <?= e($cobro['cliente']) ?></h1>
   <section class="centro cobro estado-<?= e($cobro['estado']) ?>"<?= $vigilar ? ' data-vigilar="' . e($cobro['codigo']) . '" data-fase-inicial="' . e($cobro['estado']) . '"' : '' ?>>
     <?php if ($caso): ?>

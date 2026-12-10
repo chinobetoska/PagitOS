@@ -134,6 +134,7 @@ $titulo = $ficha ? 'Estado de cuenta · ' . $negocio : 'Estado de cuenta · Pagi
   <?php if ($aviso): ?><p class="aviso error" role="alert"><?= e($aviso) ?></p><?php endif ?>
 
   <?php if ($cobro): [$etiqueta, $clase, $qrVivo, $linkVivo] = $cobro['visible']; ?>
+  <?= botonVolver($url(), 'Volver a mi cuenta', false) ?>
   <section class="tarjeta pagar-cuenta" aria-labelledby="pago-titulo">
     <?php if ($cobro['estado'] === 'pagado'): ?>
       <h2 id="pago-titulo">¡Pago recibido!</h2>
@@ -211,5 +212,6 @@ $titulo = $ficha ? 'Estado de cuenta · ' . $negocio : 'Estado de cuenta · Pagi
 </main>
 <script src="<?= e(asset('qrcode.js')) ?>" defer></script>
 <script src="<?= e(asset('qr.js')) ?>" defer></script>
+<script src="<?= e(asset('volver.js')) ?>" defer></script>
 </body>
 </html>
