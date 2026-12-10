@@ -30,7 +30,7 @@ class Demo {
         if (self::limpiar() >= self::MAXIMO) throw new ErrorNegocio('El demo está muy solicitado, intenta en unos minutos');
         $id = bin2hex(random_bytes(8));
         $db = self::pdo(self::ruta($id));
-        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora'] as $e) {
+        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora', 'sqlite-clientes'] as $e) {
             $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
         }
         $db->prepare("UPDATE negocios SET nombre = ?, correo = 'demo@pagitos.local' WHERE id = 1")->execute([self::NEGOCIO]);
@@ -61,11 +61,26 @@ class Demo {
         $mari  = $deuda('Mari (vecina)', 'Pan, leche y huevo de la semana', 18550);
         $guero = $deuda('Taller El Güero', '10 garrafones de agua', 42000);
         $tono  = $deuda('Profe Toño', 'Anticipo de pastel para el sábado', 30000);
+        // Fechas limite (sin telefonos: un numero inventado podria ser de alguien real)
+        $dia = fn(int $n): string => (new DateTime("$n days", new DateTimeZone('America/Mexico_City')))->format('Y-m-d');
+        $repo->guardarExtras($chuy, null, $dia(-2));
+        $repo->guardarExtras($mari, null, $dia(1));
+        $repo->guardarExtras($tono, null, $dia(6));
         $cobrar($lupe, 48000, true);   // liquidada: aparece en cobros recientes con su comprobante
         $cobrar($chuy, 20000, true);   // abono parcial
         $cobrar($guero, 42000, false); // cobro esperando pago
+        // Pagos de días anteriores (uno en efectivo) para que la gráfica de 7 días tenga forma
+        $carmen = $deuda('Señora Carmen', 'Mandado del lunes', 26000);
+        $beto   = $deuda('Don Beto', 'Refrescos para la fiesta', 9500);
+        $efe    = pagoEfectivo($repo, $carmen, 26000);
+        $cobrar($beto, 9500, true);
+        $chuyCobro = (int)$db->query("SELECT MIN(c.id) FROM cobros c WHERE c.deuda_id = $chuy")->fetchColumn();
+        $betoCobro = (int)$db->query("SELECT MAX(c.id) FROM cobros c WHERE c.deuda_id = $beto")->fetchColumn();
+        $hace = $db->prepare("UPDATE pagos SET creado = datetime('now', ?) WHERE cobro_id = ?");
+        $haceCobro = $db->prepare("UPDATE cobros SET creado = datetime('now', ?) WHERE id = ?");
+        foreach ([$chuyCobro => '-3 days', $efe => '-5 days', $betoCobro => '-1 days'] as $c => $cuando) { $hace->execute([$cuando, $c]); $haceCobro->execute([$cuando, $c]); }
         // Antigüedad creíble para la lista
-        $dias = [$lupe => 9, $chuy => 15, $mari => 3, $guero => 6, $tono => 1];
+        $dias = [$lupe => 9, $chuy => 15, $mari => 3, $guero => 6, $tono => 1, $carmen => 8, $beto => 4];
         $u = $db->prepare("UPDATE deudas SET creada = datetime('now', ?) WHERE id = ?");
         foreach ($dias as $id => $d) $u->execute(["-$d days", $id]);
     }

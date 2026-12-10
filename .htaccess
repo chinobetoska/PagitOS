@@ -9,3 +9,6 @@ RewriteRule ^(app|\.git)(/|$) - [F,L]
 <FilesMatch "\.(md|sql|log)$|^\.">
   Require all denied
 </FilesMatch>
+# App instalable y fuente
+AddType application/manifest+json .webmanifest
+AddType font/woff2 .woff2

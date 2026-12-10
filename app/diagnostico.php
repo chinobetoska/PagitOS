@@ -60,10 +60,24 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
             if ($n && $pc !== '' && strtolower((string)($n['correo'] ?? '')) !== $pc) $add('Base', 'Correo del negocio 1', 'aviso', 'no coincide con PRINCIPAL_CORREO');
             if (!Conexion::esMongo($cfg)) {
                 $pdo = Conexion::abrir($cfg);
-                foreach (['cobros' => 'idempotency_key, pago_tardio, link_id, link_url, negocio_id', 'bitacora' => 'negocio_id'] as $t => $cols) {
-                    try { $pdo->query("SELECT $cols FROM $t WHERE 1 = 0"); $add('Base', "Tabla $t", 'ok', 'columnas al día'); }
-                    catch (PDOException) { $add('Base', "Tabla $t", 'mal', 'faltan columnas: corre pagitos-sql/3-dx-*.sql'); }
+                // Cada columna con el esquema de app/esquemas/ que la crea (mysql-, supabase- o sqlite-).
+                $columnas = [
+                    'cobros' => ['idempotency_key' => 'resiliencia', 'pago_tardio' => 'resiliencia', 'link_url' => 'link', 'link_id' => 'link-id', 'negocio_id' => 'multinegocio'],
+                    'bitacora' => ['negocio_id' => 'bitacora'],
+                ];
+                foreach ($columnas as $t => $cols) {
+                    $faltan = [];
+                    foreach ($cols as $col => $esq) {
+                        try { $pdo->query("SELECT $col FROM $t WHERE 1 = 0"); } catch (PDOException) { $faltan[$esq][] = $col; }
+                    }
+                    if (!$faltan) { $add('Base', "Tabla $t", 'ok', 'columnas al día'); continue; }
+                    $pistas = [];
+                    foreach ($faltan as $esq => $cs) $pistas[] = implode(', ', $cs) . " (app/esquemas/*-$esq.sql)";
+                    $add('Base', "Tabla $t", 'mal', 'faltan columnas: ' . implode('; ', $pistas));
                 }
+                // Opcionales: sin ellas la app funciona y solo esconde telefono y fecha limite
+                try { $pdo->query('SELECT telefono, vence FROM deudas WHERE 1 = 0'); $add('Base', 'Teléfono y fecha límite', 'ok', 'activos'); }
+                catch (PDOException) { $add('Base', 'Teléfono y fecha límite', 'aviso', 'opcional: importa app/esquemas/*-clientes.sql para activarlos'); }
             }
             $sueltos = array_slice(array_reverse(Conexion::repositorio($cfg)->bitacora(null, null)), 0, 5);
             foreach ($sueltos as $ev) {

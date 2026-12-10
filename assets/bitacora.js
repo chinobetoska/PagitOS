@@ -11,17 +11,17 @@
   var vieja = true, cargando = false, otraVez = false;
 
   var NOMBRES = {
-    deuda_registrada: 'Deuda registrada', deuda_borrada: 'Deuda borrada',
+    deuda_registrada: 'Deuda registrada', deuda_editada: 'Deuda editada', deuda_borrada: 'Deuda borrada',
     cobro_preparado: 'Cobro preparado', cobro_confirmado: 'Cobro confirmado (simulado)',
     reserva_creada: 'Saldo apartado (reserva)', qr_creado: 'QR CoDi generado', qr_fallido: 'No se pudo generar el QR',
     link_creado: 'Link de pago generado', link_fallido: 'No se pudo generar el link',
-    pago_recibido: 'Pago recibido', pago_tardio: 'Pago tardío recibido', pago_simulado: 'Pago simulado',
+    pago_recibido: 'Pago recibido', pago_tardio: 'Pago tardío recibido', pago_simulado: 'Pago simulado', pago_efectivo: 'Pago en efectivo',
     webhook_duplicado: 'Webhook duplicado (no se abonó otra vez)', webhook_rechazado: 'Webhook rechazado',
     webhook_sin_cobro: 'Webhook sin cobro asociado',
     cobro_expirado: 'Cobro vencido (reserva liberada)', cobro_cancelado: 'Cobro cancelado'
   };
   var TONO = {
-    pago_recibido: 'bien', pago_simulado: 'bien', pago_tardio: 'alerta', webhook_duplicado: 'alerta',
+    pago_recibido: 'bien', pago_simulado: 'bien', pago_efectivo: 'bien', pago_tardio: 'alerta', webhook_duplicado: 'alerta',
     cobro_expirado: 'mal', cobro_cancelado: 'mal', webhook_rechazado: 'mal', qr_fallido: 'mal', link_fallido: 'mal', deuda_borrada: 'mal'
   };
   var CANAL = { qr: 'QR CoDi', link: 'link de pago' };

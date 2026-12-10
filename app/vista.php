@@ -3,20 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b1f44">
+<meta name="theme-color" content="#0a1630">
+<meta name="color-scheme" content="light dark">
 <title>PagitOS · Cobra lo que te deben con CoDi</title>
 <meta name="description" content="PagitOS ayuda a tienditas y negocios a anotar lo que les deben y cobrarlo con QR CoDi o link de pago, sin comisión para el cliente.">
+<?php require __DIR__ . '/cabeza.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('tablero.css')) ?>">
 </head>
 <body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
 <?php // Monto con signo y centavos atenuados; pesos() solo produce digitos, comas, punto y signo, asi que es HTML seguro.
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
-<header><b>🦎 PagitOS<?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><span class="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php">Diagnóstico pey</a><?php endif ?><a href="index.php?claude" title="Conectar PagitOS con Claude">Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
-<?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
-<?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
-<main>
-<?php if ($aviso): ?><p class="aviso<?= $avisoError ? ' error' : '' ?>" role="<?= $avisoError ? 'alert' : 'status' ?>"><?= e($aviso) ?></p><?php endif ?>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?historial"><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"><?= icono('chispa') ?>Claude</a><?php if (!$demo): ?><a href="index.php?ajustes"><?= icono('engrane') ?>Ajustes</a><?php endif ?><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
+<?php if ($demo): ?><aside aria-label="Modo de prueba"><p class="sim">Demo con datos ficticios: no se mueve dinero real</p></aside>
+<?php elseif ($sim): ?><aside aria-label="Modo de prueba"><p class="sim">Modo simulado: no se mueve dinero real</p></aside><?php endif ?>
+<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$cobro && !$efectivo && !$ficha && $historial === null && !$editar && $recordar === null && !$datosNegocio; ?>
+<main id="contenido" tabindex="-1"<?= $esTablero ? ' class="ancho"' : ($ficha || $historial !== null || $recordar !== null || $claude || $datosNegocio ? ' class="medio"' : '') ?>>
+<?php if ($aviso): ?><p class="aviso<?= $avisoError ? ' error' : ' cerrable' ?>" role="<?= $avisoError ? 'alert' : 'status' ?>" data-aviso><?= e($aviso) ?><?php if (!$avisoError): ?><button type="button" class="cerrar-aviso" data-cerrar-aviso aria-label="Cerrar aviso" hidden><?= icono('cerrar') ?></button><?php endif ?></p><?php endif ?>
 <?php if ($registro): ?>
   <section><h1>Registra tu negocio en 30 segundos</h1>
   <p><small>Gratis. Solo 3 datos. Cada negocio ve solo sus propias deudas y cobros.</small></p>
@@ -53,14 +57,32 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <?php elseif ($fatal): ?>
   <p class="aviso"><?= e($fatal) ?></p>
 <?php elseif ($claude): ?>
-  <section><h2>Conectar con Claude</h2>
-  <?php if ($demo): ?><p>En el demo no se crean tokens. Con tu propia cuenta puedes conectar PagitOS a Claude para registrar deudas y preparar cobros platicando.</p>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="claude-pagina">
+    <div class="claude-tope"><span class="claude-sello" aria-hidden="true"><?= icono('chispa') ?></span>
+      <div><h1>Conectar con Claude</h1><p>Lleva tu cobranza platicando: Claude anota deudas, te dice cómo vas y prepara cobros. Tú confirmas siempre los cobros en esta pantalla.</p></div></div>
+  <?php if ($demo): ?><p class="aviso">En el demo no se crean conexiones. Con tu propia cuenta puedes conectar PagitOS a Claude en tres pasos.</p>
   <?php else: ?>
-    <p><b>Claude en el navegador o el celular:</b> en Configuración → Conectores agrega un conector personalizado con esta URL y entra con tu correo y clave.</p>
-    <p class="enlace"><b><?= e(urlBase($cfg)) ?>/mcp.php</b></p>
-    <button type="button" class="sec" data-copiar="<?= e(urlBase($cfg) . '/mcp.php') ?>">Copiar URL</button>
-    <hr>
-    <p><b>Claude Code u otros clientes:</b> crea un token y úsalo como <code>Authorization: Bearer TOKEN</code>.</p>
+    <ol class="pasos-claude">
+      <li><b>Abre Claude</b> en el navegador o en la app del celular y ve a <b>Configuración → Conectores</b>.</li>
+      <li><b>Agrega un conector personalizado</b> con esta dirección:
+        <span class="url-copiar"><code class="enlace"><?= e(urlBase($cfg)) ?>/mcp.php</code><button type="button" class="sec" data-copiar="<?= e(urlBase($cfg) . '/mcp.php') ?>">Copiar URL</button></span></li>
+      <li><b>Entra con tu correo y clave</b> de PagitOS cuando Claude te lo pida. Solo verá los datos de tu negocio.</li>
+    </ol>
+  <?php endif ?>
+    <h2>Prueba a pedirle</h2>
+    <ul class="ejemplos-claude">
+      <li>“¿Cómo voy hoy?”</li>
+      <li>“Anota que Don Chuy me debe $150 de refrescos”</li>
+      <li>“¿Qué me ha pagado la señora Carmen?”</li>
+      <li>“Prepara un recordatorio para Mari”</li>
+      <li>“Cóbrale a Profe Toño lo que debe”</li>
+      <li>“¿Qué cobros siguen sin pagar?”</li>
+    </ul>
+  </section>
+  <?php if (!$demo): ?>
+  <section class="tokens-claude"><h2>Claude Code y otros clientes</h2>
+    <p><small>Crea un token y úsalo como <code>Authorization: Bearer TOKEN</code>. Se muestra una sola vez.</small></p>
     <?php if ($tokenNuevo): ?><p class="aviso enlace"><b><?= e($tokenNuevo) ?></b></p>
       <button type="button" class="sec" data-copiar="<?= e($tokenNuevo) ?>">Copiar token</button><?php endif ?>
     <form method="post" class="fila"><?= campo('token_crear') ?><input name="nombre" maxlength="100" placeholder="Nombre, ej. Claude Code" aria-label="Nombre del token"><button>Crear token</button></form>
@@ -69,8 +91,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
         <form method="post"><?= campo('token_revocar', ['token_id' => $t['id']]) ?><button class="liga peligro-txt">Revocar</button></form></article>
     <?php endforeach ?>
     <?php if (!$tokens): ?><p class="vacio">No tienes tokens activos.</p><?php endif ?>
+  </section>
   <?php endif ?>
-  <p><a href="index.php">← Volver</a></p></section>
 <?php elseif ($borrar): ?>
   <section class="centro">
     <h2>¿Borrar esta deuda?</h2>
@@ -93,12 +115,142 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <form method="post"><?= campo('cancelar_cobro', ['cobro_id' => $cancelar['codigo']]) ?><button class="peligro">Sí, cancelar cobro</button></form>
     <p class="acciones"><a class="volver" href="index.php?cobro=<?= e($cancelar['codigo']) ?>">No, volver</a></p>
   </section>
+<?php elseif ($datosNegocio): ?>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="ajustes">
+    <h1>Ajustes del negocio</h1>
+    <form method="post"><?= campo('ajustes') ?>
+      <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" value="<?= e($b('nombre') !== '' ? $b('nombre') : $datosNegocio['nombre']) ?>"></label>
+      <label>Correo para entrar<input type="email" name="correo" maxlength="190" required autocomplete="email" value="<?= e($b('correo') !== '' ? $b('correo') : $datosNegocio['correo']) ?>"></label>
+      <?php if ($negocioId === 1): ?><p class="guia">Si cambias el correo del negocio principal, actualiza también <code>PRINCIPAL_CORREO</code> en el <code>.env</code> del servidor.</p><?php endif ?>
+      <fieldset><legend>Cambiar clave <small>(déjalo vacío para no cambiarla)</small></legend>
+        <label>Clave nueva<input type="password" name="clave_nueva" minlength="8" autocomplete="new-password"></label>
+        <label>Repite la clave nueva<input type="password" name="clave_repetir" minlength="8" autocomplete="new-password"></label>
+      </fieldset>
+      <label>Tu clave actual, para confirmar<input type="password" name="clave_actual" required autocomplete="current-password"></label>
+      <button class="grande"><?= icono('check') ?>Guardar ajustes</button>
+    </form>
+    <p class="sutil">Modo de cobro: <b><?= e(($datosNegocio['modo'] ?? '') === 'real' && !$sim ? 'real (CoDi con pey)' : 'simulado (pruebas)') ?></b></p>
+  </section>
+<?php elseif ($editar): ?>
+  <section class="centro editar-form">
+    <p class="icono-grande" aria-hidden="true"><?= icono('lapiz') ?></p>
+    <h1>Editar deuda</h1>
+    <form method="post"><?= campo('editar_deuda', ['deuda_id' => $editar['codigo']]) ?>
+      <label>Cliente<input name="cliente" maxlength="100" required value="<?= e($editar['cliente']) ?>"></label>
+      <label>Concepto<input name="concepto" maxlength="200" required value="<?= e($editar['concepto']) ?>"></label>
+      <label>Monto total<input name="monto" inputmode="decimal" required pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e(number_format($editar['monto_centavos'] / 100, 2, '.', '')) ?>"></label>
+      <?php if ($extrasOn): ?>
+      <label>WhatsApp del cliente <small>(opcional)</small><input name="telefono" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10 dígitos" pattern="[\d\s()+.-]{0,20}" value="<?= e((string)($editar['telefono'] ?? '')) ?>"></label>
+      <label>Fecha límite de pago <small>(opcional)</small><input name="vence" type="date" value="<?= e(substr((string)($editar['vence'] ?? ''), 0, 10)) ?>"></label>
+      <?php endif ?>
+      <?php if ($editar['minimo_centavos'] > 0): ?><p class="guia">Ya te pagaron <?= pesos($editar['monto_centavos'] - $editar['saldo_centavos']) ?><?= $editar['apartado_centavos'] > 0 ? ' y hay ' . pesos($editar['apartado_centavos']) . ' apartados en un cobro vigente' : '' ?>: el monto no puede ser menor a <?= pesos($editar['minimo_centavos']) ?>. El saldo se ajusta solo.</p><?php else: ?><p class="guia">El saldo se ajusta al nuevo monto. El cambio queda en la bitácora.</p><?php endif ?>
+      <button class="grande"><?= icono('check') ?>Guardar cambios</button>
+    </form>
+    <p class="acciones"><a class="volver" href="index.php?cliente=<?= e(rawurlencode($editar['cliente'])) ?>">← Volver</a></p>
+  </section>
+<?php elseif ($recordar !== null): ?>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="recordatorios">
+    <h1>Recordatorios</h1>
+    <?php if (!$recordar): ?><p class="vacio">Nadie te debe. ¡Todo al corriente!</p><?php else: ?>
+    <div class="cifras-ficha">
+      <div class="debe"><small>Te deben</small><strong><?= pesos(array_sum(array_column($recordar, 'saldo_centavos'))) ?></strong></div>
+      <div><small>Clientes</small><strong><?= count($recordar) ?></strong><small>Enviados hoy: <span data-enviados>0</span></small></div>
+    </div>
+    <p class="guia">Toca cada botón para abrir WhatsApp con el mensaje listo. Si guardaste el teléfono del cliente se abre directo su chat; si no, eliges el contacto. Los ya enviados se marcan con ✓.</p>
+    <?php foreach ($recordar as $r): ?>
+      <div class="linea item recordatorio" data-recordatorio="<?= e(mb_strtolower($r['cliente'])) ?>">
+        <span><a href="index.php?cliente=<?= e(rawurlencode($r['cliente'])) ?>"><b><?= e($r['cliente']) ?></b></a> · <b><?= pesos($r['saldo_centavos']) ?></b><br><small><?= e(implode(', ', $r['conceptos'])) ?></small><?php if ($ev = etiquetaVence($r['vence'])): ?> <span class="vence <?= e($ev[1]) ?>"><?= icono('reloj') ?><?= e($ev[0]) ?></span><?php endif ?><?php if ($r['telefono']): ?><br><small class="sutil"><?= icono('telefono') ?><?= e(telefonoBonito($r['telefono'])) ?></small><?php endif ?></span>
+        <a class="boton wa" href="<?= e(whatsapp($r['mensaje'], $r['telefono'])) ?>" target="_blank" rel="noopener" data-enviar><?= icono('whatsapp') ?><span>Enviar</span></a>
+      </div>
+    <?php endforeach ?>
+    <?php endif ?>
+  </section>
+<?php elseif ($efectivo): ?>
+  <section class="centro efectivo-form">
+    <p class="icono-grande" aria-hidden="true"><?= icono('billete') ?></p>
+    <h1>Registrar pago en efectivo</h1>
+    <p><b><?= e($efectivo['cliente']) ?></b> · <?= e($efectivo['concepto']) ?></p>
+    <p class="etiqueta-monto">Saldo de la deuda</p>
+    <div class="monto"><?= $cifra($efectivo['saldo_centavos']) ?></div>
+    <?php if ($efectivo['disponible_centavos'] < $efectivo['saldo_centavos']): ?><p class="aviso"><?= pesos($efectivo['saldo_centavos'] - $efectivo['disponible_centavos']) ?> están apartados en un QR o link vigente. Solo puedes registrar en efectivo hasta <?= pesos($efectivo['disponible_centavos']) ?>.</p><?php endif ?>
+    <?php if ($efectivo['disponible_centavos'] > 0): ?>
+    <form method="post"><?= campo('efectivo', ['deuda_id' => $efectivo['codigo']]) ?>
+      <label>¿Cuánto te pagó?<input name="monto" inputmode="decimal" required pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e(number_format($efectivo['disponible_centavos'] / 100, 2, '.', '')) ?>"></label>
+      <button class="grande"><?= icono('check') ?>Registrar pago en efectivo</button>
+    </form>
+    <p class="guia">Se abona a la deuda y queda un comprobante con folio para mandarlo por WhatsApp.</p>
+    <?php endif ?>
+    <p class="acciones"><a class="volver" href="index.php?cliente=<?= e(rawurlencode($efectivo['cliente'])) ?>">← Volver</a></p>
+  </section>
+<?php elseif ($ficha): ?>
+  <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="ficha">
+    <div class="ficha-tope">
+      <span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($ficha['cliente'], 0, 1))) ?></span>
+      <div><h1><?= e($ficha['cliente']) ?></h1>
+      <small><?= count($ficha['deudas']) ?> deuda<?= count($ficha['deudas']) === 1 ? '' : 's' ?><?= $ficha['cliente_desde'] ? ' · cliente desde ' . e(fechaLocal($ficha['cliente_desde'], 'd/m/Y')) : '' ?></small></div>
+    </div>
+    <div class="cifras-ficha">
+      <div class="debe"><small>Debe ahora</small><strong><?= pesos($ficha['debe_centavos']) ?></strong></div>
+      <div class="pagado"><small>Ha pagado</small><strong><?= pesos($ficha['pagado_centavos']) ?></strong><small><?= count($ficha['pagos']) ?> pago<?= count($ficha['pagos']) === 1 ? '' : 's' ?></small></div>
+    </div>
+    <?php if ($ficha['telefono']): ?><p class="tel-ficha"><a href="tel:<?= e($ficha['telefono']) ?>"><?= icono('telefono') ?><?= e(telefonoBonito($ficha['telefono'])) ?></a></p><?php endif ?>
+    <?php if ($ficha['debe_centavos'] > 0): ?><a class="boton wa" href="<?= e(whatsapp(mensajeRecordatorio($ficha['cliente'], (int)$ficha['debe_centavos'], $negocio, array_column(array_filter($ficha['deudas'], fn($x) => $x['saldo_centavos'] > 0), 'concepto'), $ficha['vence']), $ficha['telefono'])) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Recordar saldo por WhatsApp</a><?php endif ?>
+  </section>
+  <section data-cobranza><h2>Deudas</h2>
+  <?php $sinNombre = true; foreach ($ficha['deudas'] as $d): ?>
+    <?php require __DIR__ . '/vista-deuda.php'; ?>
+  <?php endforeach; $sinNombre = false; ?>
+  </section>
+  <section><h2>Pagos recibidos</h2>
+  <?php if (!$ficha['pagos']): ?><p class="vacio">Todavía no hay pagos de este cliente.</p><?php endif ?>
+  <?php foreach ($ficha['pagos'] as $p): $forma = formaDePago($p['transaccion_id']); ?>
+    <div class="linea item movimiento"><span><b><?= pesos($p['monto_centavos']) ?></b> · <?= e($p['concepto']) ?><br><small><?= e(fechaMx($p['creado'])) ?> · <span class="forma <?= e($forma) ?>"><?= e(FORMAS_DE_PAGO[$forma]) ?></span></small></span>
+      <a class="ver-recibo" href="<?= e($p['recibo']) ?>" target="_blank" rel="noopener">Comprobante</a></div>
+  <?php endforeach ?>
+  </section>
+  <?php if ($ficha['cobros']): ?><section class="recientes"><h2>Cobros</h2>
+  <?php foreach ($ficha['cobros'] as $c): [$et, $cl] = estadoVisible($c); ?>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['concepto']) ?><br><small><?= e(fechaMx($c['creado'])) ?></small> <span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+  <?php endforeach ?></section><?php endif ?>
+<?php elseif ($historial !== null): ?>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="historial">
+    <h1>Historial de cobros</h1>
+    <div class="cifras-ficha">
+      <div class="pagado"><small>Cobrado</small><strong><?= pesos($historial['cobrado_centavos']) ?></strong><small><?= (int)$historial['pagados'] ?> cobro<?= $historial['pagados'] === 1 ? '' : 's' ?> con pago</small></div>
+      <div><small>Cobros en la lista</small><strong><?= count($historial['cobros']) ?></strong><small><?= e(PERIODOS_HISTORIAL[$periodo]) ?></small></div>
+    </div>
+    <nav class="chips" aria-label="Periodo">
+      <?php foreach (PERIODOS_HISTORIAL as $k => $nombre): $k = (string)$k; ?><a class="chip<?= $k === $periodo ? ' activo' : '' ?>" href="index.php?<?= e(http_build_query(array_filter(['historial' => '1', 'p' => $k, 'e' => $estadoHist]))) ?>"<?= $k === $periodo ? ' aria-current="true"' : '' ?>><?= e($nombre) ?></a><?php endforeach ?>
+    </nav>
+    <nav class="chips" aria-label="Estado">
+      <?php foreach (ESTADOS_HISTORIAL as $k => $nombre): $k = (string)$k; ?><a class="chip<?= $k === $estadoHist ? ' activo' : '' ?>" href="index.php?<?= e(http_build_query(array_filter(['historial' => '1', 'p' => $periodo, 'e' => $k]))) ?>"<?= $k === $estadoHist ? ' aria-current="true"' : '' ?>><?= e($nombre) ?></a><?php endforeach ?>
+    </nav>
+    <?php if (!$historial['cobros']): ?><p class="vacio">No hay cobros con estos filtros.</p><?php endif ?>
+    <?php foreach ($historial['cobros'] as $c): [$et, $cl] = estadoVisible($c); $forma = formaDePago($c['transaccion']); ?>
+      <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><b><?= e($c['cliente']) ?></b> · <small><?= e($c['concepto']) ?></small><br><small><?= e(fechaMx($c['creado'])) ?><?= $forma ? ' · ' . e(FORMAS_DE_PAGO[$forma]) : '' ?></small> <span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+    <?php endforeach ?>
+    <?php if (count($historial['cobros']) >= 200): ?><p class="sutil">Se muestran los 200 más recientes. Descarga el CSV para verlos todos.</p><?php endif ?>
+  </section>
+  <section class="descargas"><h2>Descargar para Excel</h2>
+    <p><small>Archivos CSV con todos los datos de tu negocio. Se abren en Excel, Google Sheets o Numbers.</small></p>
+    <div class="botones-descarga">
+      <a class="boton-sec" href="index.php?exportar=deudas"><?= icono('descargar') ?>Deudas</a>
+      <a class="boton-sec" href="index.php?exportar=cobros"><?= icono('descargar') ?>Cobros</a>
+      <a class="boton-sec" href="index.php?exportar=pagos"><?= icono('descargar') ?>Pagos</a>
+    </div>
+  </section>
 <?php elseif ($cobro): ?>
   <?php [$etiqueta, $clase, $qrVivo, $linkVivo] = estadoVisible($cobro);
     $reintentable = in_array($cobro['estado'], ['pendiente', 'expirado', 'cancelado'], true) && $cobro['saldo_centavos'] > 0; ?>
   <?php // Se vigila tambien vencido/cancelado: si aun llega el pago (tardio) la pantalla lo muestra sola
     $vigilar = in_array($cobro['estado'], ['preparado', 'pendiente', 'expirado', 'cancelado'], true);
     $tardio = $cobro['estado'] === 'pagado' && !empty($cobro['pago_tardio']); ?>
+  <h1 class="solo-lector">Cobro a <?= e($cobro['cliente']) ?></h1>
   <section class="centro cobro estado-<?= e($cobro['estado']) ?>"<?= $vigilar ? ' data-vigilar="' . e($cobro['codigo']) . '" data-fase-inicial="' . e($cobro['estado']) . '"' : '' ?>>
     <?php if ($caso): ?>
       <div class="resultado-caso noimprimir" role="status">
@@ -151,7 +303,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <?php if ($sim): ?><div class="qr">QR simulado<br><small><?= e($cobro['referencia']) ?></small></div>
       <?php elseif (!$qrVivo): ?><p class="aviso">El QR venció.<?= $linkVivo ? ' El link sigue activo.' : ' Cancela este cobro y genera uno nuevo.' ?></p>
       <?php elseif (!empty($imagen) && str_starts_with($imagen, 'qr:')): ?><img class="qrimg" data-qr="<?= e(substr($imagen, 3)) ?>" width="240" height="240" alt="QR CoDi"><p class="guia">Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
-        <button type="button" class="sec" data-compartir-qr data-texto="<?= e('Paga ' . pesos($cobro['monto_centavos']) . ' escaneando este QR con la app de tu banco (CoDi). Vence en 10 minutos.') ?>">Compartir QR por WhatsApp</button>
+        <button type="button" class="sec" data-compartir-qr data-texto="<?= e('Paga ' . pesos($cobro['monto_centavos']) . ' escaneando este QR con la app de tu banco (CoDi). Vence en 10 minutos.') ?>"><?= icono('whatsapp') ?>Compartir QR por WhatsApp</button>
       <?php elseif (!empty($imagen)): ?><img class="qrimg" width="240" height="240" alt="QR CoDi" src="data:image/png;base64,<?= e(preg_replace('/^data:[^,]*,/', '', $imagen)) ?>"><p class="guia">Escanéalo desde la app de tu banco (vence en 10 min). Sin comisión.</p>
       <?php else: ?><p>No llegó la imagen del QR.</p><?php endif ?>
       </div>
@@ -160,7 +312,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
         <p class="metodo"><span>Link de pago</span> o comparte</p>
         <p class="enlace"><?= e($cobro['link_url']) ?></p>
         <button type="button" class="sec" data-copiar="<?= e($cobro['link_url']) ?>">Copiar link</button>
-        <a class="boton wa" href="https://wa.me/?text=<?= rawurlencode('Hola, te comparto tu link para pagar ' . pesos($cobro['monto_centavos']) . ': ' . $cobro['link_url']) ?>" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+        <a class="boton wa" href="https://wa.me/?text=<?= rawurlencode('Hola, te comparto tu link para pagar ' . pesos($cobro['monto_centavos']) . ': ' . $cobro['link_url']) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Enviar por WhatsApp</a>
         <p><small>El link se paga desde el navegador y pey suma una comisión que paga el cliente (en una prueba, $2.50 por $0.01). Dura 24 h.</small></p>
         </div>
       <?php endif ?>
@@ -177,7 +329,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <p class="check" aria-hidden="true">✓</p>
       <p><b>Pago registrado</b><?= $tardio ? ' <small class="tardio">(pago tardío: llegó después del vencimiento y se abonó igual)</small>' : '' ?><br><?= $cobro['saldo_centavos'] > 0 ? 'Saldo restante: <b>' . pesos($cobro['saldo_centavos']) . '</b>' : '<b>Deuda liquidada</b>' ?></p>
       <?php if (!empty($cobro['recibo'])): ?>
-        <a class="boton wa" href="<?= e(whatsapp(mensajeRecibo($cobro, $negocio, $cobro['recibo']))) ?>" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a>
+        <a class="boton wa" href="<?= e(whatsapp(mensajeRecibo($cobro, $negocio, $cobro['recibo']))) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Enviar comprobante por WhatsApp</a>
         <a class="boton ver" href="<?= e($cobro['recibo']) ?>" target="_blank" rel="noopener">Ver comprobante</a>
         <button type="button" class="sec" data-copiar="<?= e($cobro['recibo']) ?>">Copiar link del comprobante</button>
       <?php endif ?>
@@ -196,50 +348,50 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p class="acciones"><a class="volver" href="index.php" data-volver>← Volver</a></p>
   </section>
 <?php else: ?>
+  <?php // Celular: una columna en este orden (order en CSS). Computadora: resumen, alta y cobros recientes a la izquierda; cobranza a la derecha. ?>
+  <h1 class="solo-lector">Cobranza de <?= e($negocio) ?></h1>
+  <div class="escritorio"><div class="col col-izq">
   <?php require __DIR__ . '/vista-tablero.php'; ?>
-  <section><h2>Nueva deuda o venta</h2>
+  <section class="nueva"><h2>Nueva deuda o venta</h2>
   <form method="post"><?= campo('registrar') ?>
     <label>Cliente<input name="cliente" maxlength="100" required autocomplete="off" placeholder="Ej. Doña Mari" value="<?= e($b('cliente')) ?>"></label>
     <label>Concepto<input name="concepto" maxlength="200" required autocomplete="off" placeholder="Ej. Despensa de la semana" value="<?= e($b('concepto')) ?>"></label>
     <label>Monto (MXN)<input name="monto" inputmode="decimal" placeholder="Ej. 80.50" required pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e($b('monto')) ?>"></label>
-    <button>Guardar</button>
+    <?php if ($extrasOn): ?><details class="mas-datos"<?= $b('telefono') !== '' || $b('vence') !== '' ? ' open' : '' ?>><summary>Teléfono y fecha límite <small>(opcional)</small></summary>
+      <label>WhatsApp del cliente<input name="telefono" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="10 dígitos" pattern="[\d\s()+.-]{0,20}" value="<?= e($b('telefono')) ?>"></label>
+      <label>Fecha límite de pago<input name="vence" type="date" value="<?= e($b('vence')) ?>"></label>
+    </details><?php endif ?>
+    <button><?= icono('mas') ?>Guardar</button>
   </form></section>
+  <?php if ($recientes): ?><section class="recientes"><h2>Cobros recientes</h2>
+  <?php foreach ($recientes as $c): ?>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+  <?php endforeach ?></section><?php endif ?>
+  </div><div class="col col-der">
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
   <section data-cobranza><h2><?= e(FILTROS_COBRANZA[$filtro]) ?><?php if ($deudas): ?> <span class="total"><span data-total-n><?= count($deudas) ?></span> · <b><?= pesos(array_sum(array_map(fn($d) => (int)$d['saldo_centavos'], $deudas))) ?></b></span><?php endif ?></h2>
-  <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button>Buscar</button></form>
+  <?php if ($conteo['activas'] > 1): ?><p class="recordar-fila"><a class="recordar-todos" href="index.php?recordatorios"><?= icono('campana') ?>Recordar a todos por WhatsApp</a></p><?php endif ?>
+  <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button><?= icono('buscar') ?><span>Buscar</span></button></form>
   <nav class="chips" aria-label="Filtrar por estado">
     <?php foreach (FILTROS_COBRANZA as $clave => $nombre): ?><a class="chip<?= $clave === $filtro ? ' activo' : '' ?>" href="index.php?<?= e(http_build_query(array_filter(['f' => $clave === 'activas' ? '' : $clave, 'q' => $q]))) ?>"<?= $clave === $filtro ? ' aria-current="true"' : '' ?>><?= e($nombre) ?> <small><?= (int)$conteo[$clave] ?></small></a><?php endforeach ?>
   </nav>
   <?php if ($q !== '' || $filtro !== 'activas'): ?><p class="sutil"><a href="index.php">Quitar filtros</a></p><?php endif ?>
   <p class="vacio" data-sin-resultados<?= $deudas ? ' hidden' : '' ?>><?= $q !== '' || $filtro !== 'activas' ? 'Ninguna deuda coincide con el filtro.' : 'No hay deudas pendientes.' ?></p>
   <?php foreach ($deudas as $d): ?>
-    <article data-tipo="<?= e($d['tipo']) ?>" data-texto="<?= e($d['cliente'] . ' ' . $d['concepto']) ?>">
-      <div class="linea"><span><b><?= e($d['cliente']) ?></b><br><small><?= e($d['concepto']) ?></small><br><span class="badge-tipo <?= e($d['tipo']) ?>"><?= e($etiquetasTipo[$d['tipo']]) ?></span></span>
-        <strong><?= pesos($d['saldo_centavos']) ?><?php if ($d['tipo'] === 'parcial' || $d['tipo'] === 'reserva'): ?><br><small class="de-total">de <?= pesos($d['monto_original_centavos']) ?></small><?php endif ?></strong></div>
-      <?php if ($d['apartado_centavos'] > 0): ?><p class="apartado"><small>Apartado en un cobro vigente: <b><?= pesos($d['apartado_centavos']) ?></b> · libre para cobrar: <b><?= pesos($d['disponible_centavos']) ?></b></small></p><?php endif ?>
-      <p class="borrar"><?php if ($d['tipo'] !== 'liquidada'): ?><a class="wa" href="<?= e(whatsapp('Hola ' . $d['cliente'] . ', te recuerdo que tienes un saldo pendiente de ' . pesos($d['saldo_centavos']) . ' en ' . $negocio . ' (' . $d['concepto'] . '). Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.')) ?>" target="_blank" rel="noopener">Recordar por WhatsApp</a> · <?php endif ?><a href="index.php?borrar=<?= e($d['codigo']) ?>">Borrar deuda</a></p>
-      <?php if ($d['tipo'] !== 'liquidada' && $d['disponible_centavos'] > 0): ?>
-      <form method="post" class="fila"><?= campo('preparar', ['deuda_id' => $d['deuda_id']]) ?>
-        <input name="monto" inputmode="decimal" aria-label="Monto a cobrar" pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e(number_format($d['disponible_centavos'] / 100, 2, '.', '')) ?>" required><button>Cobrar</button>
-      </form>
-      <?php elseif ($d['tipo'] !== 'liquidada'): ?><p class="apartado"><small>Todo el saldo está apartado en un cobro vigente. Revísalo en “Cobros recientes” o cancélalo para cobrar de nuevo.</small></p><?php endif ?>
-    </article>
+    <?php require __DIR__ . '/vista-deuda.php'; ?>
   <?php endforeach ?>
   </section>
-  <?php if ($demo): ?><section class="laboratorio">
-    <h2>Laboratorio de casos borde</h2>
+  <?php if ($demo): ?><details class="laboratorio">
+    <summary><?= icono('matraz') ?><span><b>Pruebas técnicas</b><small>Casos borde del webhook de pey: pago repetido, tardío y firma falsa</small></span></summary>
     <p><small>Solo en el demo. Cada botón crea una deuda y un cobro de prueba en tu demo y envía webhooks firmados (o con una firma falsa) por el mismo código que usa el servidor real. Al terminar verás el resultado y la bitácora.</small></p>
     <?php foreach (['normal' => 'Pago aceptado y abonado una vez.', 'duplicado' => 'El mismo webhook llega dos veces: solo se abona una.', 'tardio' => 'El cobro vence y después llega el pago: se abona y se marca tardío.', 'firma' => 'Webhook con firma falsa: se rechaza con 401 sin tocar saldos.'] as $k => $desc): ?>
       <form method="post" class="caso"><?= campo('caso_borde', ['caso' => $k]) ?><button class="sec"><?= e(CASOS_BORDE[$k][0]) ?></button><small><?= e($desc) ?></small></form>
     <?php endforeach ?>
-  </section><?php endif ?>
-  <?php if ($recientes): ?><section><h2>Cobros recientes</h2>
-  <?php foreach ($recientes as $c): ?>
-    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= e($et) ?></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
-  <?php endforeach ?></section><?php endif ?>
+  </details><?php endif ?>
+  </div></div>
 <?php endif ?>
 </main>
-<?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza'] as $js): ?>
+<?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza', 'interfaz'] as $js): ?>
 <script src="<?= e(asset("$js.js")) ?>" defer></script>
 <?php endforeach ?>
 </body>

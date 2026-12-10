@@ -49,6 +49,42 @@ Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-
   (hoy todos los cobros reales usan la misma `PEY_API_KEY`).
 - Menu "Claude": URL del conector y tokens MCP del negocio (se muestran una vez; en la base solo queda su sha256).
 
+## Reportes y pagos en efectivo
+- **Ficha del cliente** (`index.php?cliente=Nombre`): sus deudas, lo que debe, lo que ha pagado, sus pagos con comprobante y sus cobros.
+- **Pago en efectivo**: en cada deuda, "Pago en efectivo" abona lo que el cliente pagó en mano. Queda como un cobro pagado
+  con folio y comprobante ("Forma de pago: Efectivo"). No llama a pey y no puede pasar del saldo libre (lo apartado en un QR o link vigente no cuenta).
+  El id de la transacción empieza con `EFE-`. No necesita cambios en la base.
+- **Gráfica**: cobrado por día en los últimos 7 días (hora del centro), dentro del resumen.
+- **Historial** (`index.php?historial`): todos los cobros con filtros por periodo (hoy, 7 días, 30 días, todo) y estado.
+- **Descargar para Excel**: `index.php?exportar=deudas|cobros|pagos` baja un CSV en UTF-8 con BOM. Las celdas que empiezan con
+  `= + - @` se escriben con `'` adelante para que Excel no las tome como fórmulas.
+- **Editar deuda** (`index.php?editar=...`): cambia cliente, concepto y monto. El saldo se mueve lo mismo que el monto, y el monto
+  no puede quedar por debajo de lo ya pagado más lo apartado en un cobro vigente. El cambio queda en la bitácora (`deuda_editada`). No necesita cambios en la base.
+- **Recordatorios** (`index.php?recordatorios`, o "Recordar a todos" en el tablero): un renglón por cliente con saldo y su mensaje de WhatsApp listo.
+  Los enviados se marcan con ✓ solo en ese dispositivo (localStorage, por día).
+
+## Herramientas para Claude (MCP)
+Además de registrar, consultar, preparar y confirmar cobros:
+- `resumen_del_dia` (solo lectura): cobrado hoy con cada pago, cuánto deben, quién debe más y cobros abiertos, con un texto listo para contestar.
+- `historial_cliente` (solo lectura): deudas y pagos de un cliente, con enlace a cada comprobante. Acepta parte del nombre.
+- `cobros_pendientes` (solo lectura): cobros preparados sin confirmar y pendientes con QR o link vigente.
+- `cancelar_cobro`: en modo simulado cancela; en modo real solo devuelve `cancelar_url` y la persona confirma en la pantalla.
+- `texto_recordatorio` (solo lectura): mensaje de WhatsApp con el saldo de un cliente y su enlace (directo al chat si hay teléfono). No envía nada.
+- `registrar_deuda` acepta `telefono` y `vence` (AAAA-MM-DD) opcionales.
+
+## Teléfono y fecha límite (opcional)
+Importa `app/esquemas/mysql-clientes.sql` (o `supabase-`/`sqlite-clientes.sql`) para guardar el WhatsApp del cliente y la fecha límite de cada deuda.
+Sin esas columnas la app funciona igual y solo esconde los dos campos; `/diagnostico.php` dice si están activas.
+Con teléfono, "Recordar por WhatsApp" abre directo el chat del cliente. Las deudas muestran "Vence el…" o "Venció el…".
+
+## Ajustes, app instalable y accesibilidad
+- **Ajustes** (`index.php?ajustes`): nombre del negocio, correo y clave. Siempre pide la clave actual, con el mismo freno de intentos que al entrar.
+- **App instalable**: `assets/app.webmanifest` con íconos; "Agregar a pantalla de inicio" la abre como app. Ícono 🦎 en la pestaña.
+- **Vista previa al compartir**: `assets/vista-previa.jpg` (1200×630) en `og:image`.
+- **Fuente Inter** incluida en `assets/fuentes/` (licencia SIL OFL en `LICENCIA-Inter.txt`): no se carga nada de fuera.
+- Enlace "Saltar al contenido", foco visible, títulos para lector de pantalla y sin animaciones si el sistema pide menos movimiento.
+  Revisado con axe (WCAG 2 A/AA) en modo claro y oscuro.
+
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).
 Cada visitante recibe su propia base SQLite con una tiendita ficticia, siempre en modo simulado:
@@ -64,6 +100,7 @@ Requiere la extension `pdo_sqlite`. Carpeta: la temporal del servidor, o `PAGITO
 ## Despliegue (Hostinger)
 Guia paso a paso, con el primer cobro real: `DESPLIEGUE.md`.
 Antes y después del primer cobro real con pey: `PEY-CHECKLIST.md` y la página `/diagnostico.php`.
+Borrador de la entrega de la hackatón (con plan B si pey no activa la cuenta): `ENTREGA.md`.
 1. Conecta el repo por Git.
 2. Copia `.env.example` como `.env` una carpeta arriba de `public_html` y llena los datos.
 3. Importa en orden `app/esquemas/mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql`, `mysql-link.sql`, `mysql-link-id.sql`, `mysql-resiliencia.sql` y `mysql-bitacora.sql`.

@@ -10,6 +10,7 @@ require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
 require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
 require __DIR__ . '/app/tablero.php';
+require __DIR__ . '/app/reportes.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -110,10 +111,13 @@ $negocio = $demo ? Demo::NEGOCIO : '';
 if ($demo) $sim = true; // el demo jamas cobra de verdad
 $registro = !$dentro && !empty($cfg['registro']) && isset($_GET['registro']);
 $claude = $dentro && isset($_GET['claude']);
+$ajustes = $dentro && isset($_GET['ajustes']);
+$datosNegocio = null;
 $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
-$borrar = null; $cancelar = null;
+$borrar = null; $cancelar = null; $editar = null; $recordar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
+$periodo = '7'; $estadoHist = '';
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
 $q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
 $caso = null; // resultado del ultimo caso borde (solo demo), se muestra una sola vez
@@ -135,6 +139,17 @@ if ($dentro) {
             $negocio = (string)$n['nombre'];
             $sim = negocioSimulado($cfg, $n);
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
+        }
+        if ($post && $accion === 'ajustes') {
+            if ($demo) throw new ErrorNegocio('Los ajustes no están disponibles en el demo');
+            $cambio = ajustarNegocio($cuentas, $negocioId, $str($_POST, 'clave_actual'), $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave_nueva'), $str($_POST, 'clave_repetir'));
+            if ($cambio['clave']) { session_regenerate_id(true); }
+            $_SESSION['aviso'] = in_array(true, $cambio, true) ? 'Ajustes guardados' . ($cambio['clave'] ? '. Usa tu clave nueva la próxima vez que entres.' : '') : 'No hubo cambios';
+            ir('?ajustes');
+        }
+        if ($ajustes) {
+            if ($demo) { $_SESSION['aviso'] = 'Los ajustes no están disponibles en el demo'; ir(); }
+            $datosNegocio = $cuentas->negocio($negocioId);
         }
         if ($post && !$demo && ($accion === 'token_crear' || $accion === 'token_revocar')) {
             if ($accion === 'token_crear') {
@@ -174,6 +189,10 @@ if ($dentro) {
             if ($demo) { $_SESSION['aviso'] = 'Ese enlace es de tu negocio real. Sal del demo e inicia sesión para confirmarlo.'; ir(); }
             $c = cobro($repo, idDeCodigo('aprobar', $str($_GET, 'aprobar'), $llave));
             [$etiqueta] = estadoVisible($c);
+            if ($str($_GET, 'para') === 'cancelar' && in_array($c['estado'], ['preparado', 'pendiente'], true)) {
+                $_SESSION['aviso'] = 'El asistente pidió cancelar este cobro. Revisa y confirma.';
+                ir('?cancelar=' . codigoCobro((int)$c['cobro_id'], $llave));
+            }
             $_SESSION['aviso'] = $c['estado'] === 'preparado'
                 ? 'Cobro preparado por el asistente. Revisa cliente y monto y confírmalo.'
                 : 'Este cobro ya no está por confirmar. Estado actual: ' . $etiqueta . '.';
@@ -182,13 +201,25 @@ if ($dentro) {
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
             if ($accion === 'registrar') {
-                ejecutar($repo, $sim, 'registrar_deuda', ['cliente' => $str($_POST, 'cliente'), 'concepto' => $str($_POST, 'concepto'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
+                ejecutar($repo, $sim, 'registrar_deuda', ['cliente' => $str($_POST, 'cliente'), 'concepto' => $str($_POST, 'concepto'), 'monto_centavos' => centavos($str($_POST, 'monto'))]
+                    + ($repo->extras() ? ['telefono' => $str($_POST, 'telefono'), 'vence' => $str($_POST, 'vence')] : []));
                 $_SESSION['aviso'] = 'Deuda guardada';
                 ir();
             }
             if ($accion === 'preparar') {
                 $c = ejecutar($repo, $sim, 'preparar_cobro', ['deuda_id' => $n('deuda_id'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
                 ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
+            }
+            if ($accion === 'efectivo') {
+                $id = pagoEfectivo($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), centavos($str($_POST, 'monto')));
+                $_SESSION['aviso'] = 'Pago en efectivo registrado. Ya puedes mandar el comprobante.';
+                ir('?cobro=' . codigoCobro($id, $llave));
+            }
+            if ($accion === 'editar_deuda') {
+                $cambio = editarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), $str($_POST, 'cliente'), $str($_POST, 'concepto'), centavos($str($_POST, 'monto')),
+                    $repo->extras() && isset($_POST['telefono']) ? extrasDe(['telefono' => $str($_POST, 'telefono'), 'vence' => $str($_POST, 'vence')]) : null);
+                $_SESSION['aviso'] = $cambio ? 'Deuda actualizada' : 'No hubo cambios';
+                ir('?cliente=' . rawurlencode(trim($str($_POST, 'cliente'))));
             }
             if ($accion === 'borrar_deuda') {
                 borrarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave));
@@ -215,6 +246,37 @@ if ($dentro) {
         if ($claude) {
             if (!$demo) $tokens = $cuentas->tokens($negocioId);
             $tokenNuevo = $_SESSION['token_nuevo'] ?? null; unset($_SESSION['token_nuevo']);
+        } elseif (isset($_GET['exportar'])) {
+            exportarCsv($repo, $str($_GET, 'exportar'));
+        } elseif (isset($_GET['efectivo'])) {
+            $efectivo = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'efectivo'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $efectivo['codigo'] = codigoDe('deuda', (int)$efectivo['deuda_id'], $llave);
+            $efectivo['disponible_centavos'] = max(disponible($repo, (int)$efectivo['deuda_id']), 0);
+            if ((int)$efectivo['saldo_centavos'] <= 0) throw new ErrorNegocio('Esta deuda ya está liquidada');
+        } elseif (isset($_GET['cliente'])) {
+            $ficha = fichaCliente($repo, $str($_GET, 'cliente')) ?? throw new ErrorNegocio('No encontramos a ese cliente');
+            foreach ($ficha['deudas'] as &$d) { $d['tipo'] = tipoDeuda($d); $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave); }
+            unset($d);
+            foreach ($ficha['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
+            unset($c);
+            foreach ($ficha['pagos'] as &$p) $p['recibo'] = urlRecibo($cfg, (int)$p['cobro_id'], $demo);
+            unset($p);
+        } elseif (isset($_GET['historial'])) {
+            $periodo = $str($_GET, 'p');
+            if (!isset(PERIODOS_HISTORIAL[$periodo])) $periodo = '7';
+            $estadoHist = $str($_GET, 'e');
+            if (!isset(ESTADOS_HISTORIAL[$estadoHist])) $estadoHist = '';
+            $historial = historial($repo, $periodo, $estadoHist);
+            foreach ($historial['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
+            unset($c);
+        } elseif (isset($_GET['editar'])) {
+            liberarCobrosExpirados($repo);
+            $editar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'editar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $editar['codigo'] = codigoDe('deuda', (int)$editar['deuda_id'], $llave);
+            $editar['apartado_centavos'] = $repo->pendiente((int)$editar['deuda_id']);
+            $editar['minimo_centavos'] = (int)$editar['monto_centavos'] - (int)$editar['saldo_centavos'] + $editar['apartado_centavos'];
+        } elseif (isset($_GET['recordatorios'])) {
+            $recordar = recordatorios($repo, $negocio);
         } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
@@ -249,6 +311,7 @@ if ($dentro) {
             $deudas = array_values(array_filter($lista, fn(array $d): bool => $filtro === 'todas' || ($filtro === 'activas' ? $d['tipo'] !== 'liquidada' : $d['tipo'] === $filtro)));
             $recientes = $repo->cobrosRecientes();
             $tablero = tablero($repo);
+            $grafica = cobradoPorDia($repo, 7);
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);
         }
@@ -257,7 +320,10 @@ if ($dentro) {
         $_SESSION['aviso'] = $x->getMessage();
         $_SESSION['error'] = true;
         // Si falla "Nueva deuda" (monto mal escrito, etc.) se conserva lo que el usuario ya escribio
-        if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12)];
+        if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12),
+            'telefono' => substr($str($_POST, 'telefono'), 0, 20), 'vence' => substr($str($_POST, 'vence'), 0, 10)];
+        if ($accion === 'editar_deuda' && esCodigo($str($_POST, 'deuda_id'))) ir('?editar=' . $str($_POST, 'deuda_id'));
+        if ($accion === 'ajustes') { $_SESSION['borrador'] = ['nombre' => substr($str($_POST, 'nombre'), 0, 100), 'correo' => substr($str($_POST, 'correo'), 0, 190)]; ir('?ajustes'); }
         ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
@@ -269,4 +335,6 @@ $aviso = $_SESSION['aviso'] ?? null; $avisoError = !empty($_SESSION['error']);
 $borrador = is_array($_SESSION['borrador'] ?? null) ? $_SESSION['borrador'] : [];
 unset($_SESSION['aviso'], $_SESSION['error'], $_SESSION['borrador']);
 $b = fn(string $k): string => is_string($borrador[$k] ?? null) ? $borrador[$k] : '';
+$extrasOn = false;
+try { $extrasOn = $repo instanceof Repositorio && $repo->extras(); } catch (Throwable) {}
 require __DIR__ . '/app/vista.php';
