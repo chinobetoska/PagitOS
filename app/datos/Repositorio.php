@@ -3,7 +3,7 @@
 interface Repositorio {
     public function crearDeuda(string $cliente, string $concepto, int $centavos): int;
     public function buscarDeudas(string $cliente): array;
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array; // estado: con_saldo, liquidadas o todas
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array; // estado: con_saldo, liquidadas o todas
     public function totalesCobros(int $ahora): array; // por estado: pagado, pendiente vigente, preparado y 'por_cobrar' (deudas con saldo)
     public function saldo(int $deudaId, bool $bloquear = false): ?int;
     public function pendiente(int $deudaId): int;

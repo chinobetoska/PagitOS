@@ -63,7 +63,7 @@ function fichaCliente(Repositorio $repo, string $cliente): ?array {
     $cliente = trim($cliente);
     if ($cliente === '' || mb_strlen($cliente) > 100) return null;
     $igual = fn(string $n): bool => mb_strtolower(trim($n)) === mb_strtolower($cliente);
-    $deudas = array_values(array_filter(buscarDeudas($repo, ['cliente' => $cliente, 'estado' => 'todas'])['deudas'], fn($d) => $igual($d['cliente'])));
+    $deudas = array_values(array_filter(buscarDeudas($repo, ['cliente' => $cliente, 'estado' => 'todas'], TODAS_LAS_DEUDAS)['deudas'], fn($d) => $igual($d['cliente'])));
     if (!$deudas) return null;
     $pagos = $repo->listarPagos(['cliente' => $cliente, 'limite' => 200]);
     $cobros = $repo->historialCobros(['cliente' => $cliente, 'limite' => 50]);
@@ -106,7 +106,7 @@ function exportarCsv(Repositorio $repo, string $que): never {
     switch ($que) {
         case 'deudas':
             $filas = array_map(fn($d) => [$d['cliente'], $d['concepto'], montoCsv($d['monto_original_centavos']), montoCsv($d['saldo_centavos']),
-                montoCsv($d['apartado_centavos']), $etiquetas[tipoDeuda($d)], fechaLocal($d['creada']), (string)($d['vence'] ?? ''), (string)($d['telefono'] ?? '')], buscarDeudas($repo, ['estado' => 'todas'])['deudas']);
+                montoCsv($d['apartado_centavos']), $etiquetas[tipoDeuda($d)], fechaLocal($d['creada']), (string)($d['vence'] ?? ''), (string)($d['telefono'] ?? '')], buscarDeudas($repo, ['estado' => 'todas'], TODAS_LAS_DEUDAS)['deudas']);
             enviarCsv("pagitos-deudas-$fecha.csv", ['Cliente', 'Concepto', 'Monto original', 'Saldo', 'Apartado en cobro vigente', 'Estado', 'Creada', 'Fecha límite', 'Teléfono'], $filas);
         case 'cobros':
             $filas = array_map(fn($c) => [$folio($c['cobro_id']), $c['cliente'], $c['concepto'], montoCsv($c['monto_centavos']), ucfirst(estadoVisible($c)[0]),
@@ -164,7 +164,7 @@ function historialClienteAsistente(Repositorio $repo, string $nombre): array {
     $nombre = trim($nombre);
     if ($nombre === '' || strlen($nombre) > 100) throw new ErrorNegocio('Falta o es muy largo: cliente');
     $nombres = [];
-    foreach (buscarDeudas($repo, ['cliente' => $nombre, 'estado' => 'todas'])['deudas'] as $d) $nombres[mb_strtolower(trim($d['cliente']))] ??= $d['cliente'];
+    foreach (buscarDeudas($repo, ['cliente' => $nombre, 'estado' => 'todas'], TODAS_LAS_DEUDAS)['deudas'] as $d) $nombres[mb_strtolower(trim($d['cliente']))] ??= $d['cliente'];
     if (!$nombres) throw new ErrorNegocio('No encontré a ningún cliente con ese nombre');
     $exacto = $nombres[mb_strtolower($nombre)] ?? (count($nombres) === 1 ? reset($nombres) : null);
     if ($exacto === null) return ['varios_clientes' => array_values($nombres), 'siguiente' => 'Pregunta al usuario cuál de estos clientes quiere ver.'];
@@ -183,7 +183,7 @@ function historialClienteAsistente(Repositorio $repo, string $nombre): array {
 // Recordatorios: un renglon por cliente con saldo, con su mensaje de WhatsApp listo.
 function recordatorios(Repositorio $repo, string $negocio): array {
     $por = [];
-    foreach (buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'] as $d) {
+    foreach (buscarDeudas($repo, ['estado' => 'con_saldo'], TODAS_LAS_DEUDAS)['deudas'] as $d) {
         $k = mb_strtolower(trim($d['cliente']));
         $por[$k] ??= ['cliente' => $d['cliente'], 'saldo_centavos' => 0, 'conceptos' => [], 'telefono' => null, 'vence' => null];
         $por[$k]['saldo_centavos'] += (int)$d['saldo_centavos'];

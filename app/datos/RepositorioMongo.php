@@ -124,13 +124,13 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         return ['estado' => 'pendiente', '$or' => [['expira' => null], ['expira' => ['$gt' => $ahora]]]];
     }
     // Igual que en SQL: el minimo se compara con el saldo; en liquidadas, con el monto original.
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array {
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array {
         $donde = match ($estado) {
             'liquidadas' => ['saldo_centavos' => ['$lte' => 0], 'monto_centavos' => ['$gte' => $minimo]],
             'todas'      => ['saldo_centavos' => ['$gte' => $minimo]],
             default      => ['saldo_centavos' => ['$gt' => 0, '$gte' => $minimo]],
         };
-        $ds = $this->buscar('deudas', $this->f($donde + ['cliente' => new Regex(preg_quote($cliente), 'i')]), ['sort' => ['_id' => -1], 'limit' => 50]);
+        $ds = $this->buscar('deudas', $this->f($donde + ['cliente' => new Regex(preg_quote($cliente), 'i')]), ['sort' => ['_id' => -1], 'limit' => max(1, min(10000, $limite))]);
         $apartado = [];
         $ids = array_map(fn($d) => (int)$d['_id'], $ds);
         foreach ($ids ? $this->buscar('cobros', ['deuda_id' => ['$in' => $ids]] + self::vigente($ahora), ['projection' => ['deuda_id' => 1, 'monto_centavos' => 1]]) : [] as $c) {
