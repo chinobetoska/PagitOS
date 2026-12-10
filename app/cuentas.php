@@ -61,6 +61,36 @@ function registrarNegocio(Cuentas $cu, string $nombre, string $correo, string $c
     return $cu->negocio($id);
 }
 
+// Ajustes del negocio: nombre, correo y clave. Siempre pide la clave actual (con el mismo freno que al entrar).
+// Devuelve lo que cambio: ['nombre' => bool, 'correo' => bool, 'clave' => bool].
+function ajustarNegocio(Cuentas $cu, int $id, string $claveActual, string $nombre, string $correo, string $nueva, string $repetir): array {
+    $n = $cu->negocio($id) ?? throw new ErrorNegocio('Negocio no encontrado');
+    $kc = 'correo:' . $n['correo'];
+    frenoIntentos($cu, [$kc, 'ip:' . ipCliente()]);
+    $conHash = $cu->negocioPorCorreo((string)$n['correo']);
+    if (!$conHash || $conHash['password_hash'] === '' || !password_verify($claveActual, $conHash['password_hash'])) {
+        $cu->registrarIntento($kc); $cu->registrarIntento('ip:' . ipCliente());
+        sleep(1);
+        throw new ErrorNegocio('Tu clave actual no es correcta');
+    }
+    $cu->borrarIntentos($kc);
+    $nombre = trim(preg_replace('/\s+/u', ' ', $nombre));
+    if ($nombre === '' || mb_strlen($nombre) > 100) throw new ErrorNegocio('Escribe el nombre de tu negocio (máximo 100 letras)');
+    $correo = correoValido($correo);
+    if ($correo !== $n['correo'] && ($correo === CuentasSql::PENDIENTE || $cu->negocioPorCorreo($correo))) throw new ErrorNegocio('Ese correo ya lo usa otra cuenta');
+    $hash = null;
+    if ($nueva !== '' || $repetir !== '') {
+        if (strlen($nueva) < 8 || strlen($nueva) > 200) throw new ErrorNegocio('La clave nueva debe tener al menos 8 caracteres');
+        if (!hash_equals($nueva, $repetir)) throw new ErrorNegocio('Las dos claves nuevas no coinciden');
+        $hash = password_hash($nueva, PASSWORD_DEFAULT);
+    }
+    $cambio = ['nombre' => $nombre !== $n['nombre'], 'correo' => $correo !== $n['correo'], 'clave' => $hash !== null];
+    if (!in_array(true, $cambio, true)) return $cambio;
+    try { $cu->actualizarNegocio($id, $nombre, $correo, $hash); }
+    catch (PDOException) { throw new ErrorNegocio('Ese correo ya lo usa otra cuenta'); }
+    return $cambio;
+}
+
 // Cobros reales solo si el servidor no esta en simulado Y el negocio tiene modo 'real'.
 // Los negocios nuevos nacen en 'simulado': su dinero no debe llegar a la cuenta de pey del servidor.
 // Ademas, solo los negocios de PEY_NEGOCIOS_REALES (por defecto el 1, el del equipo) pueden cobrar de verdad:

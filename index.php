@@ -111,6 +111,8 @@ $negocio = $demo ? Demo::NEGOCIO : '';
 if ($demo) $sim = true; // el demo jamas cobra de verdad
 $registro = !$dentro && !empty($cfg['registro']) && isset($_GET['registro']);
 $claude = $dentro && isset($_GET['claude']);
+$ajustes = $dentro && isset($_GET['ajustes']);
+$datosNegocio = null;
 $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
@@ -137,6 +139,17 @@ if ($dentro) {
             $negocio = (string)$n['nombre'];
             $sim = negocioSimulado($cfg, $n);
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
+        }
+        if ($post && $accion === 'ajustes') {
+            if ($demo) throw new ErrorNegocio('Los ajustes no están disponibles en el demo');
+            $cambio = ajustarNegocio($cuentas, $negocioId, $str($_POST, 'clave_actual'), $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave_nueva'), $str($_POST, 'clave_repetir'));
+            if ($cambio['clave']) { session_regenerate_id(true); }
+            $_SESSION['aviso'] = in_array(true, $cambio, true) ? 'Ajustes guardados' . ($cambio['clave'] ? '. Usa tu clave nueva la próxima vez que entres.' : '') : 'No hubo cambios';
+            ir('?ajustes');
+        }
+        if ($ajustes) {
+            if ($demo) { $_SESSION['aviso'] = 'Los ajustes no están disponibles en el demo'; ir(); }
+            $datosNegocio = $cuentas->negocio($negocioId);
         }
         if ($post && !$demo && ($accion === 'token_crear' || $accion === 'token_revocar')) {
             if ($accion === 'token_crear') {
@@ -188,7 +201,8 @@ if ($dentro) {
         if ($post) {
             $n = fn(string $k): int => (int)$str($_POST, $k);
             if ($accion === 'registrar') {
-                ejecutar($repo, $sim, 'registrar_deuda', ['cliente' => $str($_POST, 'cliente'), 'concepto' => $str($_POST, 'concepto'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
+                ejecutar($repo, $sim, 'registrar_deuda', ['cliente' => $str($_POST, 'cliente'), 'concepto' => $str($_POST, 'concepto'), 'monto_centavos' => centavos($str($_POST, 'monto'))]
+                    + ($repo->extras() ? ['telefono' => $str($_POST, 'telefono'), 'vence' => $str($_POST, 'vence')] : []));
                 $_SESSION['aviso'] = 'Deuda guardada';
                 ir();
             }
@@ -202,7 +216,8 @@ if ($dentro) {
                 ir('?cobro=' . codigoCobro($id, $llave));
             }
             if ($accion === 'editar_deuda') {
-                $cambio = editarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), $str($_POST, 'cliente'), $str($_POST, 'concepto'), centavos($str($_POST, 'monto')));
+                $cambio = editarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), $str($_POST, 'cliente'), $str($_POST, 'concepto'), centavos($str($_POST, 'monto')),
+                    $repo->extras() && isset($_POST['telefono']) ? extrasDe(['telefono' => $str($_POST, 'telefono'), 'vence' => $str($_POST, 'vence')]) : null);
                 $_SESSION['aviso'] = $cambio ? 'Deuda actualizada' : 'No hubo cambios';
                 ir('?cliente=' . rawurlencode(trim($str($_POST, 'cliente'))));
             }
@@ -305,8 +320,10 @@ if ($dentro) {
         $_SESSION['aviso'] = $x->getMessage();
         $_SESSION['error'] = true;
         // Si falla "Nueva deuda" (monto mal escrito, etc.) se conserva lo que el usuario ya escribio
-        if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12)];
+        if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12),
+            'telefono' => substr($str($_POST, 'telefono'), 0, 20), 'vence' => substr($str($_POST, 'vence'), 0, 10)];
         if ($accion === 'editar_deuda' && esCodigo($str($_POST, 'deuda_id'))) ir('?editar=' . $str($_POST, 'deuda_id'));
+        if ($accion === 'ajustes') { $_SESSION['borrador'] = ['nombre' => substr($str($_POST, 'nombre'), 0, 100), 'correo' => substr($str($_POST, 'correo'), 0, 190)]; ir('?ajustes'); }
         ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
@@ -318,4 +335,6 @@ $aviso = $_SESSION['aviso'] ?? null; $avisoError = !empty($_SESSION['error']);
 $borrador = is_array($_SESSION['borrador'] ?? null) ? $_SESSION['borrador'] : [];
 unset($_SESSION['aviso'], $_SESSION['error'], $_SESSION['borrador']);
 $b = fn(string $k): string => is_string($borrador[$k] ?? null) ? $borrador[$k] : '';
+$extrasOn = false;
+try { $extrasOn = $repo instanceof Repositorio && $repo->extras(); } catch (Throwable) {}
 require __DIR__ . '/app/vista.php';

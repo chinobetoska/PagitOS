@@ -6,6 +6,7 @@ interface Cuentas {
 
     public function negocio(int $id): ?array;
     public function negocioPorCorreo(string $correo): ?array;
+    public function actualizarNegocio(int $id, string $nombre, string $correo, ?string $hash): void; // hash null = la clave no cambia
     public function crearNegocio(string $nombre, string $correo, string $hash): int;
     // El negocio 1 recibe los datos de antes de multinegocio; queda "pendiente" hasta que su dueno lo reclama.
     public function reclamarPrincipal(string $nombre, string $correo, string $hash): bool;

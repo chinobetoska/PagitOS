@@ -10,3 +10,16 @@
 .diag-resumen.falta{background:var(--ambar-claro);color:var(--ambar-tinta)}
 .diag form{margin-top:1.4rem}
 .diag-nota{color:var(--gris);font-size:.9rem}
+/* Acabado premium (10 dic) */
+.diag h1{font-size:1.45rem;letter-spacing:-.01em;margin:.4rem 0 1rem}
+.diag-resumen{display:flex;gap:14px;align-items:center;padding:16px 18px;border-radius:16px;box-shadow:0 1px 2px rgba(10,22,48,.06),0 8px 24px -12px rgba(10,22,48,.18)}
+.diag-resumen small{display:block;font-weight:500;opacity:.85;margin-top:2px}
+.diag-sello{font-size:1.6rem;line-height:1}
+.diag h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--gris);margin:1.6rem 0 .5rem}
+.diag ul{border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(10,22,48,.05)}
+.diag li{display:flex;gap:12px;align-items:flex-start;padding:.75rem 1rem}
+.diag li small{color:var(--gris)}
+.diag-ico{flex:0 0 auto;width:1.4em;text-align:center}
+.diag form button{width:100%}
+.diag li.aviso,.diag li.mal{border:0;border-top:1px solid var(--borde);border-radius:0;box-shadow:none;margin:0}
+.diag li.aviso:first-child,.diag li.mal:first-child{border-top:0}

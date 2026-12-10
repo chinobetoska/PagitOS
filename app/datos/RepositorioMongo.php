@@ -138,7 +138,7 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         }
         return array_map(fn($d) => ['deuda_id' => (int)$d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'],
             'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'], 'creada' => $d['creada'] ?? null,
-            'apartado_centavos' => $apartado[(int)$d['_id']] ?? 0], $ds);
+            'apartado_centavos' => $apartado[(int)$d['_id']] ?? 0, 'telefono' => $d['telefono'] ?? null, 'vence' => $d['vence'] ?? null], $ds);
     }
     public function totalesCobros(int $ahora): array {
         $grupo = fn(string $col, array $filtro, string $campo, $id) => $this->comando(['aggregate' => $col, 'cursor' => new stdClass(), 'pipeline' => [
@@ -280,6 +280,7 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         $cs = $this->buscar('cobros', ['deuda_id' => $id], ['projection' => ['estado' => 1]]);
         $ps = $this->pagosDe(array_map(fn($c) => $c['_id'], $cs));
         return ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'],
+            'telefono' => $d['telefono'] ?? null, 'vence' => $d['vence'] ?? null,
             'pendientes' => count(array_filter($cs, fn($c) => $c['estado'] === 'pendiente')),
             'pagos' => count($ps), 'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps))];
     }
@@ -297,6 +298,10 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
     }
     public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
         $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['cliente' => $cliente, 'concepto' => $concepto, 'monto_centavos' => $monto, 'saldo_centavos' => $saldo]]));
+    }
+    public function extras(): bool { return true; } // MongoDB no necesita columnas nuevas
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
+        $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['telefono' => $telefono, 'vence' => $vence]]));
     }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio

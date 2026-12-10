@@ -6,6 +6,7 @@ require_once __DIR__ . '/Repositorio.php';
 
 class RepositorioSql implements Repositorio {
     private int $nivel = 0; // transacciones anidadas: solo la externa abre y cierra
+    private ?bool $extras = null;
 
     public function __construct(private PDO $db, private ?int $negocio = null) {}
 
@@ -42,7 +43,7 @@ class RepositorioSql implements Repositorio {
             default      => 'd.saldo_centavos > 0 AND d.saldo_centavos >= ?',
         };
         return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos, d.creada,
-            (SELECT COALESCE(SUM(c.monto_centavos),0) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente' AND (c.expira IS NULL OR c.expira > ?)) AS apartado_centavos
+            (SELECT COALESCE(SUM(c.monto_centavos),0) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente' AND (c.expira IS NULL OR c.expira > ?)) AS apartado_centavos{$this->colExtras()}
             FROM deudas d WHERE LOWER(d.cliente) LIKE LOWER(?) ESCAPE '!' AND $donde{$this->n('d.')} ORDER BY d.id DESC LIMIT 50", [$ahora, "%$n%", $minimo])->fetchAll();
     }
     public function totalesCobros(int $ahora): array {
@@ -156,7 +157,7 @@ class RepositorioSql implements Repositorio {
         $this->q('UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?' . $this->n(), [$centavos, $deudaId]);
     }
     public function resumenDeuda(int $id): ?array {
-        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos,
+        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos{$this->colExtras()},
             (SELECT COUNT(*) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente') AS pendientes,
             (SELECT COUNT(*) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagos,
             (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagado_centavos
@@ -171,6 +172,25 @@ class RepositorioSql implements Repositorio {
     }
     public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
         $this->q('UPDATE deudas SET cliente = ?, concepto = ?, monto_centavos = ?, saldo_centavos = ? WHERE id = ?' . $this->n(), [$cliente, $concepto, $monto, $saldo, $id]);
+    }
+    // Columnas opcionales (esquema *-clientes.sql). Se revisa una vez; dentro de una transaccion usa un savepoint
+    // para que en PostgreSQL una consulta fallida no aborte la transaccion.
+    public function extras(): bool {
+        if ($this->extras !== null) return $this->extras;
+        $sp = $this->db->inTransaction();
+        try {
+            if ($sp) $this->db->exec('SAVEPOINT pagitos_extras');
+            $this->db->query('SELECT telefono, vence FROM deudas WHERE 1 = 0');
+            if ($sp) $this->db->exec('RELEASE SAVEPOINT pagitos_extras');
+            return $this->extras = true;
+        } catch (PDOException) {
+            if ($sp) { try { $this->db->exec('ROLLBACK TO SAVEPOINT pagitos_extras'); } catch (PDOException) {} }
+            return $this->extras = false;
+        }
+    }
+    private function colExtras(): string { return $this->extras() ? ', d.telefono, d.vence' : ', NULL AS telefono, NULL AS vence'; }
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
+        if ($this->extras()) $this->q('UPDATE deudas SET telefono = ?, vence = ? WHERE id = ?' . $this->n(), [$telefono, $vence, $id]);
     }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio

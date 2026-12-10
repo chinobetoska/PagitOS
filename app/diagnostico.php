@@ -75,6 +75,9 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
                     foreach ($faltan as $esq => $cs) $pistas[] = implode(', ', $cs) . " (app/esquemas/*-$esq.sql)";
                     $add('Base', "Tabla $t", 'mal', 'faltan columnas: ' . implode('; ', $pistas));
                 }
+                // Opcionales: sin ellas la app funciona y solo esconde telefono y fecha limite
+                try { $pdo->query('SELECT telefono, vence FROM deudas WHERE 1 = 0'); $add('Base', 'Teléfono y fecha límite', 'ok', 'activos'); }
+                catch (PDOException) { $add('Base', 'Teléfono y fecha límite', 'aviso', 'opcional: importa app/esquemas/*-clientes.sql para activarlos'); }
             }
             $sueltos = array_slice(array_reverse(Conexion::repositorio($cfg)->bitacora(null, null)), 0, 5);
             foreach ($sueltos as $ev) {

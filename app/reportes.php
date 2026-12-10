@@ -73,6 +73,8 @@ function fichaCliente(Repositorio $repo, string $cliente): ?array {
         'debe_centavos' => array_sum(array_map(fn($d) => max((int)$d['saldo_centavos'], 0), $deudas)),
         'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $pagos)),
         'cliente_desde' => $creadas ? min($creadas) : null,
+        'telefono' => array_values(array_filter(array_column($deudas, 'telefono')))[0] ?? null,
+        'vence' => min(array_filter(array_map(fn($d) => $d['saldo_centavos'] > 0 ? $d['vence'] : null, $deudas)) ?: [null]),
     ];
 }
 
@@ -104,8 +106,8 @@ function exportarCsv(Repositorio $repo, string $que): never {
     switch ($que) {
         case 'deudas':
             $filas = array_map(fn($d) => [$d['cliente'], $d['concepto'], montoCsv($d['monto_original_centavos']), montoCsv($d['saldo_centavos']),
-                montoCsv($d['apartado_centavos']), $etiquetas[tipoDeuda($d)], fechaLocal($d['creada'])], buscarDeudas($repo, ['estado' => 'todas'])['deudas']);
-            enviarCsv("pagitos-deudas-$fecha.csv", ['Cliente', 'Concepto', 'Monto original', 'Saldo', 'Apartado en cobro vigente', 'Estado', 'Creada'], $filas);
+                montoCsv($d['apartado_centavos']), $etiquetas[tipoDeuda($d)], fechaLocal($d['creada']), (string)($d['vence'] ?? ''), (string)($d['telefono'] ?? '')], buscarDeudas($repo, ['estado' => 'todas'])['deudas']);
+            enviarCsv("pagitos-deudas-$fecha.csv", ['Cliente', 'Concepto', 'Monto original', 'Saldo', 'Apartado en cobro vigente', 'Estado', 'Creada', 'Fecha límite', 'Teléfono'], $filas);
         case 'cobros':
             $filas = array_map(fn($c) => [$folio($c['cobro_id']), $c['cliente'], $c['concepto'], montoCsv($c['monto_centavos']), ucfirst(estadoVisible($c)[0]),
                 montoCsv($c['pagado_centavos']), FORMAS_DE_PAGO[formaDePago($c['transaccion'])], fechaLocal($c['creado']), fechaLocal($c['pagado_en'])],
@@ -171,7 +173,8 @@ function historialClienteAsistente(Repositorio $repo, string $nombre): array {
         'cliente' => $f['cliente'], 'debe_centavos' => $f['debe_centavos'], 'pagado_centavos' => $f['pagado_centavos'],
         'cliente_desde' => fechaLocal($f['cliente_desde'], 'Y-m-d'),
         'deudas' => array_map(fn($d) => ['deuda_id' => $d['deuda_id'], 'concepto' => $d['concepto'], 'monto_original_centavos' => $d['monto_original_centavos'],
-            'saldo_centavos' => $d['saldo_centavos'], 'estado' => tipoDeuda($d), 'creada' => fechaLocal($d['creada'], 'Y-m-d')], $f['deudas']),
+            'saldo_centavos' => $d['saldo_centavos'], 'estado' => tipoDeuda($d), 'creada' => fechaLocal($d['creada'], 'Y-m-d'), 'vence' => $d['vence']], $f['deudas']),
+        'telefono' => $f['telefono'],
         'pagos' => array_map(fn($p) => ['cobro_id' => (int)$p['cobro_id'], 'concepto' => $p['concepto'], 'monto_centavos' => (int)$p['monto_centavos'],
             'forma' => FORMAS_DE_PAGO[formaDePago($p['transaccion_id'])] ?? '', 'fecha' => fechaLocal($p['creado'])], $f['pagos']),
     ];
@@ -182,17 +185,35 @@ function recordatorios(Repositorio $repo, string $negocio): array {
     $por = [];
     foreach (buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'] as $d) {
         $k = mb_strtolower(trim($d['cliente']));
-        $por[$k] ??= ['cliente' => $d['cliente'], 'saldo_centavos' => 0, 'conceptos' => []];
+        $por[$k] ??= ['cliente' => $d['cliente'], 'saldo_centavos' => 0, 'conceptos' => [], 'telefono' => null, 'vence' => null];
         $por[$k]['saldo_centavos'] += (int)$d['saldo_centavos'];
         $por[$k]['conceptos'][] = $d['concepto'];
+        $por[$k]['telefono'] ??= $d['telefono'] ?? null; // las deudas vienen de la mas nueva a la mas vieja
+        if (!empty($d['vence']) && ($por[$k]['vence'] === null || $d['vence'] < $por[$k]['vence'])) $por[$k]['vence'] = $d['vence'];
     }
     usort($por, fn($a, $b) => [$b['saldo_centavos'], $a['cliente']] <=> [$a['saldo_centavos'], $b['cliente']]);
-    foreach ($por as &$r) $r['mensaje'] = mensajeRecordatorio($r['cliente'], $r['saldo_centavos'], $negocio, $r['conceptos']);
+    foreach ($por as &$r) $r['mensaje'] = mensajeRecordatorio($r['cliente'], $r['saldo_centavos'], $negocio, $r['conceptos'], $r['vence']);
     unset($r);
     return $por;
 }
-function mensajeRecordatorio(string $cliente, int $saldo, string $negocio, array $conceptos): string {
+function mensajeRecordatorio(string $cliente, int $saldo, string $negocio, array $conceptos, ?string $vence = null): string {
     $c = count($conceptos) === 1 ? $conceptos[0] : implode(', ', array_slice($conceptos, 0, 3)) . (count($conceptos) > 3 ? '…' : '');
-    return 'Hola ' . $cliente . ', te recuerdo que tienes un saldo pendiente de ' . pesos($saldo) . ($negocio !== '' ? ' en ' . $negocio : '') . ' (' . $c . '). '
-        . 'Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.';
+    $v = etiquetaVence($vence);
+    return 'Hola ' . $cliente . ', te recuerdo que tienes un saldo pendiente de ' . pesos($saldo) . ($negocio !== '' ? ' en ' . $negocio : '') . ' (' . $c . ')'
+        . ($v ? '. ' . $v[0] : '') . '. Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.';
+}
+// Recordatorio de un cliente para el asistente: acepta parte del nombre, como historial_cliente.
+function textoRecordatorio(Repositorio $repo, string $nombre, string $negocio): array {
+    $nombre = trim($nombre);
+    if ($nombre === '' || strlen($nombre) > 100) throw new ErrorNegocio('Falta o es muy largo: cliente');
+    $todos = recordatorios($repo, $negocio);
+    $coinciden = array_values(array_filter($todos, fn($r) => stripos($r['cliente'], $nombre) !== false));
+    $exacto = array_values(array_filter($coinciden, fn($r) => mb_strtolower($r['cliente']) === mb_strtolower($nombre)));
+    if ($exacto) $coinciden = $exacto;
+    if (!$coinciden) throw new ErrorNegocio('Ese cliente no tiene saldo pendiente o no existe');
+    if (count($coinciden) > 1) return ['varios_clientes' => array_column($coinciden, 'cliente'), 'siguiente' => 'Pregunta al usuario a cuál cliente quiere recordarle.'];
+    $r = $coinciden[0];
+    return ['cliente' => $r['cliente'], 'saldo_centavos' => $r['saldo_centavos'], 'vence' => $r['vence'], 'mensaje' => $r['mensaje'],
+        'whatsapp_url' => whatsapp($r['mensaje'], $r['telefono']), 'chat_directo' => $r['telefono'] !== null,
+        'siguiente' => 'Muestra el mensaje y el enlace. PagitOS no envia mensajes: el usuario lo manda desde WhatsApp.'];
 }

@@ -28,6 +28,8 @@ interface Repositorio {
     public function resumenDeuda(int $id): ?array;
     public function recibo(int $cobroId): ?array; // comprobante publico (busca sin negocio: llega con codigo firmado)
     public function borrarDeuda(int $id): void;
+    public function extras(): bool; // la base tiene telefono y vence en deudas (esquema *-clientes.sql)
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void; // sin extras no hace nada
     public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void;
     public function transaccion(callable $fn): mixed;
     // Tablero del negocio: por cobrar, cobrado desde $desdeUtc ('Y-m-d H:i:s' UTC) y los clientes que mas deben.

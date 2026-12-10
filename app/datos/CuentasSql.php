@@ -17,6 +17,10 @@ class CuentasSql implements Cuentas {
     public function negocioPorCorreo(string $correo): ?array {
         return $this->q('SELECT id, nombre, correo, modo, password_hash FROM negocios WHERE correo = ?', [$correo])->fetch() ?: null;
     }
+    public function actualizarNegocio(int $id, string $nombre, string $correo, ?string $hash): void {
+        if ($hash === null) $this->q('UPDATE negocios SET nombre = ?, correo = ? WHERE id = ?', [$nombre, $correo, $id]);
+        else $this->q('UPDATE negocios SET nombre = ?, correo = ?, password_hash = ? WHERE id = ?', [$nombre, $correo, $hash, $id]);
+    }
     public function crearNegocio(string $nombre, string $correo, string $hash): int {
         $this->q("INSERT INTO negocios (nombre, correo, password_hash, modo) VALUES (?,?,?,'simulado')", [$nombre, $correo, $hash]);
         return (int)$this->db->lastInsertId();

@@ -23,7 +23,7 @@ $mcpFijo = bin2hex(random_bytes(20));
 $dsn = $argv[1] ?? "sqlite:$tmp/p.db";
 $db = new PDO($dsn, $argv[2] ?? null, $argv[3] ?? null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 if (!isset($argv[1])) {
-    foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora'] as $e) {
+    foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora', 'sqlite-clientes'] as $e) {
         $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
     }
 } elseif ((int)$db->query('SELECT COUNT(*) FROM deudas')->fetchColumn() > 0) {
@@ -328,6 +328,48 @@ try {
     $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Recordatorios') && str_contains($r['cuerpo'], 'wa.me/?text=') && str_contains($r['cuerpo'], rawurlencode('$110.00')) && str_contains($r['cuerpo'], 'Mandado grande') && !str_contains($r['cuerpo'], '<script>alert'), 'recordatorios: un mensaje de WhatsApp por cliente con su saldo');
     $ok(!str_contains($ana->get('?recordatorios')['cuerpo'], 'Carmen'), 'Ana no ve los recordatorios del negocio 1');
 
+    // ---------- Telefono y fecha limite (columnas opcionales) ----------
+    $ok(str_contains($beto->get()['cuerpo'], 'name="telefono"'), 'nueva deuda ofrece telefono y fecha limite');
+    $r = $beto->post('registrar', ['cliente' => 'Lalo', 'concepto' => 'Tortillas', 'monto' => '50', 'telefono' => '55 1234', 'vence' => '']);
+    $ok(str_contains(aviso($r['cuerpo']), '10 dígitos') && !$fila("SELECT id FROM deudas WHERE cliente = 'Lalo'"), 'telefono incompleto: aviso y no guarda');
+    $ayer = (new DateTime('-1 day', new DateTimeZone('America/Mexico_City')))->format('Y-m-d');
+    $beto->post('registrar', ['cliente' => 'Lalo', 'concepto' => 'Tortillas', 'monto' => '50', 'telefono' => '+52 (55) 1234-5678', 'vence' => $ayer]);
+    $lalo = $fila("SELECT id, telefono, vence FROM deudas WHERE cliente = 'Lalo'");
+    $ok($lalo && $lalo['telefono'] === '5512345678' && substr((string)$lalo['vence'], 0, 10) === $ayer, 'guarda telefono (10 digitos) y fecha limite');
+    $r = $beto->get('?cliente=Lalo');
+    $ok(str_contains($r['cuerpo'], 'wa.me/525512345678?text=') && str_contains($r['cuerpo'], 'Venció el') && str_contains($r['cuerpo'], '55 1234 5678'), 'ficha: WhatsApp directo al cliente y aviso de vencida');
+    $codLalo = codigoEn($r['cuerpo'], 'editar');
+    $beto->post('editar_deuda', ['deuda_id' => $codLalo, 'cliente' => 'Lalo', 'concepto' => 'Tortillas', 'monto' => '50', 'telefono' => '', 'vence' => '']);
+    $lalo = $fila("SELECT telefono, vence FROM deudas WHERE cliente = 'Lalo'");
+    $ok($lalo['telefono'] === null && $lalo['vence'] === null, 'editar puede quitar telefono y fecha');
+    $ok(str_contains($beto->get('?recordatorios')['cuerpo'], 'wa.me/?text=Hola%20Lalo'), 'sin telefono: WhatsApp pide elegir contacto');
+
+    // ---------- Ajustes del negocio ----------
+    $luis = new Persona($base, "$tmp/luis.txt");
+    $luis->post('registro', ['nombre' => 'Papelería Luis', 'correo' => 'luis@prueba.mx', 'clave' => 'claveDeLuis1']);
+    $r = $luis->get('?ajustes');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Ajustes del negocio') && str_contains($r['cuerpo'], 'luis@prueba.mx'), 'pantalla de ajustes');
+    $r = $luis->post('ajustes', ['nombre' => 'Otro', 'correo' => 'luis@prueba.mx', 'clave_actual' => 'mala', 'clave_nueva' => '', 'clave_repetir' => '']);
+    $ok(str_contains(aviso($r['cuerpo']), 'clave actual no es correcta'), 'ajustes con clave equivocada: aviso');
+    $ok($fila("SELECT nombre FROM negocios WHERE correo = 'luis@prueba.mx'")['nombre'] === 'Papelería Luis', 'ajustes con clave equivocada no cambian el nombre');
+    $luis->post('ajustes', ['nombre' => 'Papelería Luis', 'correo' => 'ana@prueba.mx', 'clave_actual' => 'claveDeLuis1', 'clave_nueva' => '', 'clave_repetir' => '']);
+    $ok($fila("SELECT COUNT(*) AS n FROM negocios WHERE correo = 'ana@prueba.mx'")['n'] == 1 && $fila("SELECT id FROM negocios WHERE correo = 'luis@prueba.mx'"), 'no deja usar el correo de otra cuenta');
+    $luis->post('ajustes', ['nombre' => 'Papelería La Estrella', 'correo' => 'luis2@prueba.mx', 'clave_actual' => 'claveDeLuis1', 'clave_nueva' => 'claveNueva22', 'clave_repetir' => 'claveNueva22']);
+    $ok(($fila("SELECT nombre FROM negocios WHERE correo = 'luis2@prueba.mx'")['nombre'] ?? '') === 'Papelería La Estrella', 'ajustes cambian nombre y correo');
+    $nuevo = new Persona($base, "$tmp/luis-nuevo.txt");
+    $r = $nuevo->post('entrar', ['correo' => 'luis2@prueba.mx', 'clave' => 'claveNueva22']);
+    $ok(str_contains($nuevo->get()['cuerpo'], 'Papelería La Estrella'), 'entra con el correo y la clave nuevos');
+    $viejo = new Persona($base, "$tmp/luis-viejo.txt");
+    $viejo->post('entrar', ['correo' => 'luis2@prueba.mx', 'clave' => 'claveDeLuis1']);
+    $ok(!str_contains($viejo->get()['cuerpo'], 'Papelería La Estrella'), 'la clave vieja ya no sirve');
+
+    // ---------- Iconos, app instalable y vista previa ----------
+    $h = $beto->get()['cuerpo'];
+    $ok(str_contains($h, 'rel="manifest"') && str_contains($h, 'assets/favicon.svg') && str_contains($h, 'og:image') && str_contains($h, '/assets/vista-previa.jpg'), 'favicon, manifest y vista previa en la pagina');
+    $m = json_decode(http('GET', "$base/assets/app.webmanifest")['cuerpo'], true);
+    $ok(($m['display'] ?? '') === 'standalone' && count($m['icons'] ?? []) === 3, 'manifest de la app instalable');
+    foreach (['assets/fuentes/inter.woff2', 'assets/icono-512.png', 'assets/vista-previa.jpg', 'assets/favicon.svg'] as $f) $ok(http('GET', "$base/$f")['http'] === 200, "se sirve $f");
+
     // ---------- Negocio simulado no llama a pey ----------
     $antes = count(file("$tmp/pey.log"));
     $r = $ana->post('registrar', ['cliente' => 'Cliente de Ana', 'concepto' => 'Fiado', 'monto' => '15']);
@@ -381,6 +423,12 @@ try {
     $ok(($r['cancelado'] ?? null) === false && str_contains($r['cancelar_url'] ?? '', 'para=cancelar') && $fila('SELECT estado FROM cobros WHERE id = ?', [$cobroMcp])['estado'] === 'preparado', 'MCP negocio real: cancelar solo da el enlace');
     $x = http('GET', "$base/index.php" . substr($r['cancelar_url'], strlen('https://pagitos.prueba/index.php')), null, [], "$tmp/beto.txt");
     $ok(str_contains($x['ir'], '?cancelar=' . $cobroMcp . '.'), 'el enlace de cancelar abre la confirmacion en la pantalla');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'texto_recordatorio', 'arguments' => ['cliente' => 'carmen']]));
+    $ok(str_starts_with($r['mensaje'] ?? '', 'Hola Señora Carmen') && str_contains($r['mensaje'], '$110.00') && str_contains($r['mensaje'], 'Tienda del equipo') && str_starts_with($r['whatsapp_url'] ?? '', 'https://wa.me/?text='), 'MCP texto_recordatorio con saldo y nombre del negocio');
+    $ok(($mcp($mcpFijo, 'tools/call', ['name' => 'texto_recordatorio', 'arguments' => ['cliente' => 'zzz-nadie']])['result']['isError'] ?? false) === true, 'MCP texto_recordatorio: cliente sin saldo');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'registrar_deuda', 'arguments' => ['cliente' => 'Con tel', 'concepto' => 'x', 'monto_centavos' => 100, 'telefono' => '5512345678', 'vence' => '2030-01-15']]));
+    $ok($fila('SELECT telefono, vence FROM deudas WHERE id = ?', [$r['deuda_id'] ?? 0]) == ['telefono' => '5512345678', 'vence' => '2030-01-15'], 'MCP registrar_deuda con telefono y fecha limite');
+    $ok(str_contains($herr($mcp($mcpFijo, 'tools/call', ['name' => 'texto_recordatorio', 'arguments' => ['cliente' => 'Con tel']]))['whatsapp_url'] ?? '', 'wa.me/525512345678'), 'MCP texto_recordatorio abre el chat directo si hay telefono');
 
     // Token MCP de Ana: solo ve lo suyo
     $r = $ana->post('token_crear', ['nombre' => 'Claude Code']);

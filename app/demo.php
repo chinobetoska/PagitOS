@@ -30,7 +30,7 @@ class Demo {
         if (self::limpiar() >= self::MAXIMO) throw new ErrorNegocio('El demo está muy solicitado, intenta en unos minutos');
         $id = bin2hex(random_bytes(8));
         $db = self::pdo(self::ruta($id));
-        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora'] as $e) {
+        foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora', 'sqlite-clientes'] as $e) {
             $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
         }
         $db->prepare("UPDATE negocios SET nombre = ?, correo = 'demo@pagitos.local' WHERE id = 1")->execute([self::NEGOCIO]);
@@ -61,6 +61,11 @@ class Demo {
         $mari  = $deuda('Mari (vecina)', 'Pan, leche y huevo de la semana', 18550);
         $guero = $deuda('Taller El Güero', '10 garrafones de agua', 42000);
         $tono  = $deuda('Profe Toño', 'Anticipo de pastel para el sábado', 30000);
+        // Fechas limite (sin telefonos: un numero inventado podria ser de alguien real)
+        $dia = fn(int $n): string => (new DateTime("$n days", new DateTimeZone('America/Mexico_City')))->format('Y-m-d');
+        $repo->guardarExtras($chuy, null, $dia(-2));
+        $repo->guardarExtras($mari, null, $dia(1));
+        $repo->guardarExtras($tono, null, $dia(6));
         $cobrar($lupe, 48000, true);   // liquidada: aparece en cobros recientes con su comprobante
         $cobrar($chuy, 20000, true);   // abono parcial
         $cobrar($guero, 42000, false); // cobro esperando pago

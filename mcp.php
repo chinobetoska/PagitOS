@@ -105,7 +105,10 @@ switch ($m['method']) {
             $sim = $modo();
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
             $nombre = (string)($p['name'] ?? '');
-            $r = conEnlaces($cfg, $nombre, ejecutar($repo, $sim, $nombre, (array)($p['arguments'] ?? [])));
+            $args = (array)($p['arguments'] ?? []);
+            $r = conEnlaces($cfg, $nombre, $nombre === 'texto_recordatorio' // necesita el nombre del negocio para el mensaje
+                ? textoRecordatorio($repo, texto($args, 'cliente', 100), (string)(($cuentas ??= Conexion::cuentas($cfg))->negocio($negocioId)['nombre'] ?? ''))
+                : ejecutar($repo, $sim, $nombre, $args));
             ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
         } catch (ErrorNegocio $e) {
             ok($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);

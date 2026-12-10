@@ -1,0 +1,16 @@
+{
+  "name": "PagitOS",
+  "short_name": "PagitOS",
+  "description": "Anota lo que te deben y cóbralo con QR CoDi o link de pago.",
+  "lang": "es-MX",
+  "start_url": "../index.php",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#0a1630",
+  "theme_color": "#0a1630",
+  "icons": [
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

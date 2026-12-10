@@ -69,6 +69,21 @@ Además de registrar, consultar, preparar y confirmar cobros:
 - `historial_cliente` (solo lectura): deudas y pagos de un cliente, con enlace a cada comprobante. Acepta parte del nombre.
 - `cobros_pendientes` (solo lectura): cobros preparados sin confirmar y pendientes con QR o link vigente.
 - `cancelar_cobro`: en modo simulado cancela; en modo real solo devuelve `cancelar_url` y la persona confirma en la pantalla.
+- `texto_recordatorio` (solo lectura): mensaje de WhatsApp con el saldo de un cliente y su enlace (directo al chat si hay teléfono). No envía nada.
+- `registrar_deuda` acepta `telefono` y `vence` (AAAA-MM-DD) opcionales.
+
+## Teléfono y fecha límite (opcional)
+Importa `app/esquemas/mysql-clientes.sql` (o `supabase-`/`sqlite-clientes.sql`) para guardar el WhatsApp del cliente y la fecha límite de cada deuda.
+Sin esas columnas la app funciona igual y solo esconde los dos campos; `/diagnostico.php` dice si están activas.
+Con teléfono, "Recordar por WhatsApp" abre directo el chat del cliente. Las deudas muestran "Vence el…" o "Venció el…".
+
+## Ajustes, app instalable y accesibilidad
+- **Ajustes** (`index.php?ajustes`): nombre del negocio, correo y clave. Siempre pide la clave actual, con el mismo freno de intentos que al entrar.
+- **App instalable**: `assets/app.webmanifest` con íconos; "Agregar a pantalla de inicio" la abre como app. Ícono 🦎 en la pestaña.
+- **Vista previa al compartir**: `assets/vista-previa.jpg` (1200×630) en `og:image`.
+- **Fuente Inter** incluida en `assets/fuentes/` (licencia SIL OFL en `LICENCIA-Inter.txt`): no se carga nada de fuera.
+- Enlace "Saltar al contenido", foco visible, títulos para lector de pantalla y sin animaciones si el sistema pide menos movimiento.
+  Revisado con axe (WCAG 2 A/AA) en modo claro y oscuro.
 
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).

@@ -49,18 +49,20 @@ $ogDesc = $r ? 'Pago recibido por ' . pesos($r['pagado_centavos']) . ' · ' . ($
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
 <title><?= e($ogTitulo) ?></title>
 <meta name="description" content="<?= e($ogDesc) ?>">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="PagitOS">
-<meta property="og:locale" content="es_MX">
 <meta property="og:title" content="<?= e($ogTitulo) ?>">
 <meta property="og:description" content="<?= e($ogDesc) ?>">
 <meta name="theme-color" content="<?= $r ? '#059669' : '#0b1f44' ?>">
+<?php $sinOg = true; require __DIR__ . '/app/cabeza.php'; ?>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PagitOS">
+<meta property="og:locale" content="es_MX">
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 </head>
 <body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
 <header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span></b><small class="negocio">Comprobante digital</small></header>
-<?php if ($r && $simulado): ?><p class="sim">Comprobante de prueba: este pago fue simulado</p><?php endif ?>
-<main>
+<?php if ($r && $simulado): ?><aside aria-label="Comprobante de prueba"><p class="sim">Comprobante de prueba: este pago fue simulado</p></aside><?php endif ?>
+<main id="contenido">
 <?php if ($error): ?>
   <section class="centro"><h1>Comprobante</h1><p class="aviso"><?= e($error) ?></p></section>
 <?php else: ?>

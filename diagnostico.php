@@ -33,17 +33,23 @@ $icono = ['ok' => '✅', 'aviso' => '⚠️', 'mal' => '❌', 'info' => 'ℹ️'
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagnóstico pey · PagitOS</title>
+<?php $sinOg = true; $sinImagen = true; require __DIR__ . '/app/cabeza.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('diagnostico.css')) ?>">
 </head>
 <body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
 <header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span> <small class="negocio">Diagnóstico de cobros reales</small></b><span class="menu"><a href="index.php">Volver</a></span></header>
-<main class="diag">
-<p class="diag-resumen <?= $listo ? 'listo' : 'falta' ?>"><?= $listo ? 'Listo para cobros CoDi reales.' : 'Todavía no está listo para cobros reales. Revisa lo marcado con ❌ o ⚠️.' ?></p>
+<main class="diag" id="contenido">
+<h1>Diagnóstico de cobros reales</h1>
+<?php $cuenta = array_count_values(array_column($r, 'e')); ?>
+<div class="diag-resumen <?= $listo ? 'listo' : 'falta' ?>"><span class="diag-sello" aria-hidden="true"><?= $listo ? '✅' : '⚠️' ?></span>
+  <div><b><?= $listo ? 'Listo para cobros CoDi reales.' : 'Todavía no está listo para cobros reales.' ?></b>
+  <small><?= (int)($cuenta['ok'] ?? 0) ?> en orden · <?= (int)($cuenta['aviso'] ?? 0) ?> por revisar · <?= (int)($cuenta['mal'] ?? 0) ?> con error<?= $listo ? '' : '. Revisa lo marcado con ❌ o ⚠️.' ?></small></div></div>
 <?php $g = null; foreach ($r as $x): if ($x['g'] !== $g): if ($g !== null) echo '</ul>'; $g = $x['g']; ?>
 <h2><?= e($g) ?></h2><ul>
 <?php endif ?>
-<li class="<?= e($x['e']) ?>"><span><?= $icono[$x['e']] ?></span> <b><?= e($x['n']) ?>:</b> <?= e($x['d']) ?></li>
+<li class="<?= e($x['e']) ?>"><span class="diag-ico" aria-hidden="true"><?= $icono[$x['e']] ?></span><span><b><?= e($x['n']) ?></b><br><small><?= e($x['d']) ?></small></span></li>
 <?php endforeach; if ($g !== null) echo '</ul>' ?>
 <?php if (!$red): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?= e((string)($_SESSION['csrf'] ?? '')) ?>">
