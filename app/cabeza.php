@@ -1,5 +1,7 @@
 <?php // Iconos, app instalable y vista previa al compartir. Requiere web.php ($cfg opcional para la URL absoluta de la imagen).
 $baseOg = isset($cfg) && is_array($cfg) ? urlBase($cfg) : ''; ?>
+<meta name="color-scheme" content="light dark">
+<script src="<?= e(asset('tema.js')) ?>"></script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
