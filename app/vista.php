@@ -15,10 +15,11 @@
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <?php // Monto con signo y centavos atenuados; pesos() solo produce digitos, comas, punto y signo, asi que es HTML seguro.
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?clientes"><?= icono('usuario') ?>Clientes</a><a href="index.php?historial"><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"><?= icono('chispa') ?>Claude</a><?php if (!$demo): ?><a href="index.php?ajustes"><?= icono('engrane') ?>Ajustes</a><?php endif ?><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
+<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$anular && $clientes === null && !$cobro && !$efectivo && !$ficha && $historial === null && !$editar && $recordar === null && !$datosNegocio; ?>
+<?php $pagina = $esTablero ? 'inicio' : ($clientes !== null || $ficha ? 'clientes' : ($historial !== null ? 'historial' : ($recordar !== null ? 'recordatorios' : ($claude ? 'claude' : ($datosNegocio ? 'ajustes' : ''))))); $actual = fn(string $p): string => $pagina === $p ? ' aria-current="page"' : ''; ?>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?clientes"<?= $actual('clientes') ?>><?= icono('usuario') ?>Clientes</a><a href="index.php?historial"<?= $actual('historial') ?>><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"<?= $actual('recordatorios') ?>><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"<?= $actual('claude') ?>><?= icono('chispa') ?>Claude</a><?php if (!$demo): ?><a href="index.php?ajustes"<?= $actual('ajustes') ?>><?= icono('engrane') ?>Ajustes</a><?php endif ?><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><aside aria-label="Modo de prueba"><p class="sim">Demo con datos ficticios: no se mueve dinero real</p></aside>
 <?php elseif ($sim): ?><aside aria-label="Modo de prueba"><p class="sim">Modo simulado: no se mueve dinero real</p></aside><?php endif ?>
-<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$anular && $clientes === null && !$cobro && !$efectivo && !$ficha && $historial === null && !$editar && $recordar === null && !$datosNegocio; ?>
 <main id="contenido" tabindex="-1"<?= $esTablero ? ' class="ancho"' : ($ficha || $clientes !== null || $historial !== null || $recordar !== null || $claude || $datosNegocio ? ' class="medio"' : '') ?>>
 <?php if ($aviso): ?><p class="aviso<?= $avisoError ? ' error' : ' cerrable' ?>" role="<?= $avisoError ? 'alert' : 'status' ?>" data-aviso><?= e($aviso) ?><?php if (!$avisoError): ?><button type="button" class="cerrar-aviso" data-cerrar-aviso aria-label="Cerrar aviso" hidden><?= icono('cerrar') ?></button><?php endif ?></p><?php endif ?>
 <?php if ($registro): ?>
@@ -138,7 +139,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <div class="debe"><small>Te deben en total</small><strong><?= pesos($clientes['debe_centavos']) ?></strong></div>
       <div><small>Clientes con saldo</small><strong><?= (int)$clientes['con_saldo'] ?> de <?= count($clientes['clientes']) ?></strong></div>
     </div>
-    <form method="get" class="fila" role="search"><input type="hidden" name="clientes" value=""><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente" value="<?= e($clientes['buscar']) ?>" maxlength="100"><button><?= icono('buscar') ?><span>Buscar</span></button></form>
+    <form method="get" class="fila" role="search"><input type="hidden" name="clientes" value=""><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente" value="<?= e($clientes['buscar']) ?>" maxlength="100"><button aria-label="Buscar"><?= icono('buscar') ?><span>Buscar</span></button></form>
     <?php if (!$clientes['clientes']): ?>
       <div class="vacio"><p><?= $clientes['buscar'] !== '' ? 'No hay clientes con ese nombre.' : 'Todavía no tienes clientes. Registra una deuda o venta para empezar.' ?></p>
       <?php if ($clientes['buscar'] !== ''): ?><p><a href="index.php?clientes">Ver todos los clientes</a></p><?php endif ?></div>
@@ -147,8 +148,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <?php foreach ($clientes['clientes'] as $c): ?>
       <li><a class="linea item" href="index.php?cliente=<?= e(rawurlencode($c['cliente'])) ?>">
         <span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr($c['cliente'], 0, 1))) ?></span>
-        <span class="quien"><b><?= e($c['cliente']) ?></b><small><?= (int)$c['deudas'] ?> deuda<?= $c['deudas'] === 1 ? '' : 's' ?><?= $c['abiertas'] ? ' · ' . (int)$c['abiertas'] . ' abierta' . ($c['abiertas'] === 1 ? '' : 's') : '' ?> · pagado <?= pesos($c['pagado_centavos']) ?><?= $c['ultima'] ? ' · última ' . e(fechaMx($c['ultima'])) : '' ?></small></span>
-        <?php if ($c['debe_centavos'] > 0): ?><strong><?= pesos($c['debe_centavos']) ?></strong><?php else: ?><span class="estado pagado"><?= icono('check') ?><span>Al corriente</span></span><?php endif ?>
+        <span class="quien"><b><?= e($c['cliente']) ?></b><small><?= (int)$c['deudas'] ?> deuda<?= $c['deudas'] === 1 ? '' : 's' ?> · pagó <?= pesos($c['pagado_centavos']) ?><?= $c['ultima'] ? ' · ' . e(preg_replace('/ \d{4},.*$/', '', fechaMx($c['ultima']))) : '' ?></small></span>
+        <?php if ($c['debe_centavos'] > 0): ?><strong><?= pesos($c['debe_centavos']) ?></strong><?php else: ?><span class="estado pagado al-corriente"><?= icono('check') ?><span>Al corriente</span></span><?php endif ?>
       </a></li>
     <?php endforeach ?>
     </ul>
@@ -398,7 +399,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   <h1 class="solo-lector">Cobranza de <?= e($negocio) ?></h1>
   <div class="escritorio"><div class="col col-izq">
   <?php require __DIR__ . '/vista-tablero.php'; ?>
-  <section class="nueva"><h2>Nueva deuda o venta</h2>
+  <section class="nueva" id="nueva"><h2>Nueva deuda o venta</h2>
   <form method="post"><?= campo('registrar') ?>
     <label>Cliente<input name="cliente" maxlength="100" required autocomplete="off" placeholder="Ej. Doña Mari" value="<?= e($b('cliente')) ?>"></label>
     <label>Concepto<input name="concepto" maxlength="200" required autocomplete="off" placeholder="Ej. Despensa de la semana" value="<?= e($b('concepto')) ?>"></label>
@@ -417,7 +418,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
   <section data-cobranza><h2><?= e(FILTROS_COBRANZA[$filtro]) ?><?php if ($deudas): ?> <span class="total"><span data-total-n><?= count($deudas) ?></span> · <b><?= pesos(array_sum(array_map(fn($d) => (int)$d['saldo_centavos'], $deudas))) ?></b></span><?php endif ?></h2>
   <?php if ($conteo['activas'] > 1): ?><p class="recordar-fila"><a class="recordar-todos" href="index.php?recordatorios"><?= icono('campana') ?>Recordar a todos por WhatsApp</a></p><?php endif ?>
-  <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button><?= icono('buscar') ?><span>Buscar</span></button></form>
+  <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button aria-label="Buscar"><?= icono('buscar') ?><span>Buscar</span></button></form>
   <nav class="chips" aria-label="Filtrar por estado">
     <?php foreach (FILTROS_COBRANZA as $clave => $nombre): ?><a class="chip<?= $clave === $filtro ? ' activo' : '' ?>" href="index.php?<?= e(http_build_query(array_filter(['f' => $clave === 'activas' ? '' : $clave, 'q' => $q]))) ?>"<?= $clave === $filtro ? ' aria-current="true"' : '' ?>><?= e($nombre) ?> <small><?= (int)$conteo[$clave] ?></small></a><?php endforeach ?>
   </nav>
@@ -437,6 +438,15 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </div></div>
 <?php endif ?>
 </main>
+<?php if ($dentro && !$registro && !$fatal): ?>
+<nav class="barra-inferior" aria-label="Accesos rápidos">
+  <a href="index.php"<?= $actual('inicio') ?>><?= icono('casa') ?><span>Inicio</span></a>
+  <a href="index.php?clientes"<?= $actual('clientes') ?>><?= icono('usuario') ?><span>Clientes</span></a>
+  <a class="boton-nueva" href="index.php#nueva" data-nueva><?= icono('mas') ?><span>Nueva</span></a>
+  <a href="index.php?historial"<?= $actual('historial') ?>><?= icono('lista') ?><span>Historial</span></a>
+  <a href="index.php?recordatorios"<?= $actual('recordatorios') ?>><?= icono('campana') ?><span>Recordar</span></a>
+</nav>
+<?php endif ?>
 <?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza', 'interfaz'] as $js): ?>
 <script src="<?= e(asset("$js.js")) ?>" defer></script>
 <?php endforeach ?>
