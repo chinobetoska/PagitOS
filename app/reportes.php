@@ -78,6 +78,32 @@ function fichaCliente(Repositorio $repo, string $cliente): ?array {
     ];
 }
 
+// Directorio de clientes: uno por nombre (sin distinguir mayusculas), con lo que debe, lo que ha pagado y su ultima deuda.
+// Primero los que mas deben; luego los que ya estan al corriente, por nombre.
+function directorioClientes(Repositorio $repo, string $buscar = ''): array {
+    $por = [];
+    foreach (buscarDeudas($repo, ['cliente' => $buscar, 'estado' => 'todas'], TODAS_LAS_DEUDAS)['deudas'] as $d) {
+        $k = mb_strtolower(trim((string)$d['cliente']));
+        $c = &$por[$k];
+        $c ??= ['cliente' => trim((string)$d['cliente']), 'debe_centavos' => 0, 'pagado_centavos' => 0, 'deudas' => 0, 'abiertas' => 0, 'ultima' => null, 'vence' => null];
+        $saldo = (int)$d['saldo_centavos'];
+        $c['debe_centavos'] += max($saldo, 0);
+        $c['pagado_centavos'] += max((int)$d['monto_original_centavos'] - $saldo, 0); // lo abonado (CoDi o efectivo)
+        $c['deudas']++;
+        if ($saldo > 0) {
+            $c['abiertas']++;
+            if (!empty($d['vence']) && ($c['vence'] === null || $d['vence'] < $c['vence'])) $c['vence'] = $d['vence'];
+        }
+        if (!empty($d['creada']) && ($c['ultima'] === null || $d['creada'] > $c['ultima'])) $c['ultima'] = $d['creada'];
+        unset($c);
+    }
+    $lista = array_values($por);
+    usort($lista, fn($a, $b) => [$b['debe_centavos'], mb_strtolower($a['cliente'])] <=> [$a['debe_centavos'], mb_strtolower($b['cliente'])]);
+    return ['buscar' => $buscar, 'clientes' => $lista,
+        'debe_centavos' => array_sum(array_column($lista, 'debe_centavos')),
+        'con_saldo' => count(array_filter($lista, fn($c) => $c['debe_centavos'] > 0))];
+}
+
 // Celda segura para Excel: un texto que empieza con = + - @ se tomaria como formula
 function celdaCsv($v): string {
     $v = (string)$v;

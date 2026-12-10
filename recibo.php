@@ -24,7 +24,9 @@ try {
     $id = idDeCodigo(tipoRecibo($demo), $g('c'), (string)($cfg['app_key'] ?? ''));
     $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : Conexion::repositorio($cfg);
     $r = $repo->recibo($id) ?? throw new ErrorNegocio('No encontrado');
-    if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio('Este cobro todavía no tiene un pago registrado');
+    if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio($r['estado'] === 'cancelado' && esEfectivo(cobro($repo, $id))
+        ? 'Este comprobante fue anulado: el negocio corrigió un pago en efectivo registrado por error.'
+        : 'Este cobro todavía no tiene un pago registrado');
     $tardio = (int)(cobro($repo, $id)['pago_tardio'] ?? 0) === 1; // el pago llego despues de vencer o cancelarse el cobro
     $enlace = urlRecibo($cfg, $id, $demo);
 } catch (ErrorNegocio $x) {

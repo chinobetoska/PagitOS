@@ -56,6 +56,12 @@ Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-
 - **Pago en efectivo**: en cada deuda, "Pago en efectivo" abona lo que el cliente pagó en mano. Queda como un cobro pagado
   con folio y comprobante ("Forma de pago: Efectivo"). No llama a pey y no puede pasar del saldo libre (lo apartado en un QR o link vigente no cuenta).
   El id de la transacción empieza con `EFE-`. No necesita cambios en la base.
+- **Anular un pago en efectivo** capturado por error: desde el pago o la ficha del cliente, con pantalla de confirmación.
+  El cobro queda cancelado, se borra su pago, el monto regresa al saldo y su comprobante deja de valer. Queda en la bitácora
+  (`pago_efectivo_anulado`). Solo pagos en efectivo y solo desde la pantalla: un pago CoDi se devuelve en pey.
+- **Clientes** (`index.php?clientes`): todos los clientes con lo que deben, lo que han pagado, sus deudas y la fecha de la
+  última; primero los que más deben, con búsqueda por nombre y enlace a su ficha.
+- **Sesión por inactividad**: tras 8 horas sin usar PagitOS hay que volver a entrar (por si el celular se queda en el mostrador).
 - **Gráfica**: cobrado por día en los últimos 7 días (hora del centro), dentro del resumen.
 - **Historial** (`index.php?historial`): todos los cobros con filtros por periodo (hoy, 7 días, 30 días, todo) y estado.
 - **Descargar para Excel**: `index.php?exportar=deudas|cobros|pagos` baja un CSV en UTF-8 con BOM. Las celdas que empiezan con

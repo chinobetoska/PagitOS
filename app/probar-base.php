@@ -122,6 +122,16 @@ try {
     require_once __DIR__ . '/cuentas.php';
     $real = ['simulado' => false, 'negocios_reales' => [1]];
     $ok(!negocioSimulado($real, ['id' => 1, 'modo' => 'real']) && negocioSimulado($real, ['id' => 2, 'modo' => 'real']), 'solo PEY_NEGOCIOS_REALES cobra de verdad');
+    // Anular pago en efectivo: otro negocio no puede; el dueno regresa el saldo y borra el pago
+    $de = $repo->crearDeuda('Efectivo', 'Prueba', 500);
+    $ce = pagoEfectivo($repo, $de, 200);
+    try { anularEfectivo($otro, $ce); $ok(false, 'otro negocio no anula pagos ajenos'); }
+    catch (ErrorNegocio) { $ok($repo->saldo($de) === 300, 'otro negocio no anula pagos ajenos'); }
+    $otro->borrarPagos($ce);
+    $ok($repo->recibo($ce)['pagado_centavos'] == 200, 'borrarPagos de otro negocio no toca nada');
+    anularEfectivo($repo, $ce);
+    $ok($repo->saldo($de) === 500 && $repo->cobro($ce)['estado'] === 'cancelado' && $repo->recibo($ce)['pagado_centavos'] == 0, 'anularEfectivo regresa el saldo y borra el pago');
+    borrarDeuda($repo, $de);
     try { borrarDeuda($otro, $id); $ok(false, 'otro negocio no borra deudas ajenas'); }
     catch (ErrorNegocio) { $ok($repo->resumenDeuda($id) !== null, 'otro negocio no borra deudas ajenas'); }
     borrarDeuda($repo, $id);

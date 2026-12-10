@@ -14,6 +14,7 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
 - Recordatorios y comprobantes por WhatsApp (el recibo es un link público firmado).
 - Pagos en efectivo con su comprobante, ficha de cada cliente, historial con filtros, gráfica de lo cobrado
   en 7 días y descarga para Excel (CSV).
+- Directorio de clientes, anular un pago en efectivo registrado por error y cierre de sesión tras 8 horas sin uso.
 - Editar deudas, teléfono del cliente (WhatsApp directo) y fecha límite con aviso de "venció".
 - Recordatorio a todos los que deben: un mensaje de WhatsApp listo por cliente.
 - Estado de cuenta para el cliente: una liga firmada donde ve su saldo y sus pagos, y paga con CoDi él mismo.
