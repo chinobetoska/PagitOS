@@ -84,6 +84,13 @@ Con teléfono, "Recordar por WhatsApp" abre directo el chat del cliente. Las deu
 - **Fuente Inter** incluida en `assets/fuentes/` (licencia SIL OFL en `LICENCIA-Inter.txt`): no se carga nada de fuera.
 - Enlace "Saltar al contenido", foco visible, títulos para lector de pantalla y sin animaciones si el sistema pide menos movimiento.
   Revisado con axe (WCAG 2 A/AA) en modo claro y oscuro.
+- **Sin internet**: `sw.js` guarda solo archivos públicos (estilos, scripts, fuente, íconos) y muestra `offline.html`.
+  Nunca guarda páginas con datos del negocio.
+
+## Pruebas con MySQL / MariaDB
+`php app/probar-flujos.php "mysql:host=127.0.0.1;dbname=BASE_VACIA;charset=utf8mb4" usuario clave` con una base vacía que
+ya tenga los esquemas. Pasa en MariaDB 10.11 (con y sin `mysql-clientes.sql`).
+Para el video y la entrega: `GUION-VIDEO.md` y `ENTREGA.md`.
 
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).

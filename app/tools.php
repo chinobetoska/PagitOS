@@ -365,7 +365,9 @@ function formaDePago(?string $tx): string {
 const FORMAS_DE_PAGO = ['efectivo' => 'Efectivo', 'simulado' => 'Simulado (prueba)', 'pey' => 'CoDi / transferencia (pey)', '' => ''];
 
 // Consulta de solo lectura: no prepara ni confirma nada.
-function buscarDeudas(Repositorio $repo, array $a): array {
+// $limite: 50 para el asistente (respuesta corta); las pantallas y reportes piden mas (TODAS_LAS_DEUDAS).
+const TODAS_LAS_DEUDAS = 10000;
+function buscarDeudas(Repositorio $repo, array $a, int $limite = 50): array {
     $cliente = isset($a['cliente']) && is_string($a['cliente']) ? trim($a['cliente']) : '';
     if (strlen($cliente) > 100) throw new ErrorNegocio('Falta o es muy largo: cliente');
     $estado = $a['estado'] ?? 'con_saldo';
@@ -382,7 +384,7 @@ function buscarDeudas(Repositorio $repo, array $a): array {
             'liquidada' => $saldo <= 0, 'creada' => $d['creada'],
             'telefono' => $d['telefono'] ?? null, 'vence' => isset($d['vence']) && $d['vence'] !== null ? substr((string)$d['vence'], 0, 10) : null,
         ];
-    }, $repo->filtrarDeudas($cliente, $estado, $min, time()));
+    }, $repo->filtrarDeudas($cliente, $estado, $min, time(), $limite));
     return ['filtro' => ['cliente' => $cliente, 'estado' => $estado, 'monto_minimo_centavos' => $min], 'total' => count($deudas), 'deudas' => $deudas];
 }
 

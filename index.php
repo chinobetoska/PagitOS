@@ -297,7 +297,7 @@ if ($dentro) {
             $filtro = $str($_GET, 'f');
             if (!isset(FILTROS_COBRANZA[$filtro])) $filtro = 'activas';
             // Ambas consultas siempre: los chips muestran el conteo de cada estado aunque el filtro activo sea otro
-            $lista = array_merge(buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'], buscarDeudas($repo, ['estado' => 'liquidadas'])['deudas']);
+            $lista = array_merge(buscarDeudas($repo, ['estado' => 'con_saldo'], TODAS_LAS_DEUDAS)['deudas'], buscarDeudas($repo, ['estado' => 'liquidadas'], 200)['deudas']);
             if ($q !== '') $lista = array_values(array_filter($lista, fn(array $d): bool => stripos($d['cliente'], $q) !== false || stripos($d['concepto'], $q) !== false));
             $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
             foreach ($lista as &$d) {

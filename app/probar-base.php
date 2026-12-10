@@ -181,6 +181,11 @@ try {
     $ok(($hc['cliente'] ?? '') === 'Zeta' && $hc['pagado_centavos'] === 1500, 'historial del cliente con parte del nombre');
     $rs = recordatorios($dos, 'Mi tienda');
     $ok(count(array_filter($rs, fn($r) => $r['cliente'] === 'Zeta')) === 1 && str_contains($rs[0]['mensaje'], 'Mi tienda'), 'recordatorios: un renglon por cliente');
+    // Mas de 50 deudas: pantallas y reportes las ven todas; el asistente sigue recibiendo 50
+    for ($k = 0; $k < 55; $k++) $dos->crearDeuda('Muchas', "d$k", 100);
+    $ok(count(fichaCliente($dos, 'Muchas')['deudas']) === 55 && fichaCliente($dos, 'Muchas')['debe_centavos'] === 5500, 'ficha con mas de 50 deudas');
+    $ok(array_values(array_filter(recordatorios($dos, ''), fn($r) => $r['cliente'] === 'Muchas'))[0]['saldo_centavos'] === 5500, 'recordatorios suman mas de 50 deudas');
+    $ok(count(buscarDeudas($dos, ['cliente' => 'Muchas'])['deudas']) === 50, 'el asistente recibe maximo 50');
 } catch (Throwable $e) {
     $ok(false, get_class($e) . ': ' . $e->getMessage());
 } finally {

@@ -35,7 +35,7 @@ class RepositorioSql implements Repositorio {
             WHERE saldo_centavos > 0 AND LOWER(cliente) LIKE LOWER(?) ESCAPE '!'{$this->n()} ORDER BY id LIMIT 20", ["%$n%"])->fetchAll();
     }
     // Solo lectura para el asistente. El minimo se compara con el saldo; en liquidadas, con el monto original.
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array {
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array {
         $n = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cliente);
         $donde = match ($estado) {
             'liquidadas' => 'd.saldo_centavos <= 0 AND d.monto_centavos >= ?',
@@ -44,7 +44,7 @@ class RepositorioSql implements Repositorio {
         };
         return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos, d.creada,
             (SELECT COALESCE(SUM(c.monto_centavos),0) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente' AND (c.expira IS NULL OR c.expira > ?)) AS apartado_centavos{$this->colExtras()}
-            FROM deudas d WHERE LOWER(d.cliente) LIKE LOWER(?) ESCAPE '!' AND $donde{$this->n('d.')} ORDER BY d.id DESC LIMIT 50", [$ahora, "%$n%", $minimo])->fetchAll();
+            FROM deudas d WHERE LOWER(d.cliente) LIKE LOWER(?) ESCAPE '!' AND $donde{$this->n('d.')} ORDER BY d.id DESC LIMIT " . max(1, min(10000, $limite)), [$ahora, "%$n%", $minimo])->fetchAll();
     }
     public function totalesCobros(int $ahora): array {
         return $this->q("SELECT estado, COUNT(*) AS cobros, COALESCE(SUM(monto_centavos),0) AS total_centavos FROM cobros
