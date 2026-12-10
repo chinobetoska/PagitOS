@@ -1,0 +1,80 @@
+# Corre las pruebas de PagitOS en cada push y pull request.
+# No usa llaves reales: pey es falso (app/probar-flujos.php levanta uno local) y todo es de prueba.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlite:
+    name: SQLite (flujos completos, simulador y capa de datos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, pdo_sqlite
+          coverage: none
+      - name: Revisar sintaxis
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: Flujos completos (web, MCP, webhook, demo, estado de cuenta)
+        run: php app/probar-flujos.php
+      - name: Simulador de casos borde
+        run: php app/simulador.php
+      - name: Capa de datos
+        run: |
+          D="$RUNNER_TEMP"
+          php -r '$db = new PDO("sqlite:" . $argv[1]); foreach (array_slice($argv, 2) as $e) $db->exec(file_get_contents("app/esquemas/$e.sql"));' \
+            "$D/ci.db" sqlite sqlite-pey sqlite-multinegocio sqlite-link sqlite-link-id sqlite-resiliencia sqlite-bitacora sqlite-clientes
+          printf 'BASE="sqlite"\nSQLITE_DSN="sqlite:%s/ci.db"\nAPP_KEY="ci-solo-pruebas-0123456789abcdef"\nAPP_URL="https://pagitos.prueba"\nSIMULADO="true"\n' "$D" > "$D/ci.env"
+          PAGITOS_ENV="$D/ci.env" php app/probar-base.php sqlite
+
+  mariadb:
+    name: MariaDB 10.11 (como Hostinger)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: ci
+          MARIADB_USER: ci
+          MARIADB_PASSWORD: ci
+          MARIADB_ROOT_PASSWORD: ci-root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, pdo_mysql, pdo_sqlite
+          coverage: none
+      - name: Importar esquemas (mismo orden que DESPLIEGUE.md)
+        run: |
+          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes; do
+            mysql -h 127.0.0.1 -u ci -pci ci < "app/esquemas/$e.sql"
+          done
+      - name: Flujos completos en MariaDB
+        run: php app/probar-flujos.php "mysql:host=127.0.0.1;dbname=ci;charset=utf8mb4" ci ci
+      - name: Capa de datos en MariaDB (base limpia)
+        run: |
+          mysql -h 127.0.0.1 -u root -pci-root -e "DROP DATABASE ci; CREATE DATABASE ci CHARACTER SET utf8mb4; GRANT ALL ON ci.* TO 'ci'@'%';"
+          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes; do
+            mysql -h 127.0.0.1 -u ci -pci ci < "app/esquemas/$e.sql"
+          done
+          printf 'BASE="mysql"\nDB_DSN="mysql:host=127.0.0.1;dbname=ci;charset=utf8mb4"\nDB_USER="ci"\nDB_PASS="ci"\nAPP_KEY="ci-solo-pruebas-0123456789abcdef"\nAPP_URL="https://pagitos.prueba"\nSIMULADO="true"\n' > "$RUNNER_TEMP/ci.env"
+          PAGITOS_ENV="$RUNNER_TEMP/ci.env" php app/probar-base.php mysql

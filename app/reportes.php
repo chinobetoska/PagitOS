@@ -181,7 +181,7 @@ function historialClienteAsistente(Repositorio $repo, string $nombre): array {
 }
 
 // Recordatorios: un renglon por cliente con saldo, con su mensaje de WhatsApp listo.
-function recordatorios(Repositorio $repo, string $negocio): array {
+function recordatorios(Repositorio $repo, string $negocio, ?callable $cuentaUrl = null): array {
     $por = [];
     foreach (buscarDeudas($repo, ['estado' => 'con_saldo'], TODAS_LAS_DEUDAS)['deudas'] as $d) {
         $k = mb_strtolower(trim($d['cliente']));
@@ -192,28 +192,32 @@ function recordatorios(Repositorio $repo, string $negocio): array {
         if (!empty($d['vence']) && ($por[$k]['vence'] === null || $d['vence'] < $por[$k]['vence'])) $por[$k]['vence'] = $d['vence'];
     }
     usort($por, fn($a, $b) => [$b['saldo_centavos'], $a['cliente']] <=> [$a['saldo_centavos'], $b['cliente']]);
-    foreach ($por as &$r) $r['mensaje'] = mensajeRecordatorio($r['cliente'], $r['saldo_centavos'], $negocio, $r['conceptos'], $r['vence']);
+    foreach ($por as &$r) {
+        $r['cuenta_url'] = $cuentaUrl ? $cuentaUrl($r['cliente']) : null;
+        $r['mensaje'] = mensajeRecordatorio($r['cliente'], $r['saldo_centavos'], $negocio, $r['conceptos'], $r['vence'], $r['cuenta_url']);
+    }
     unset($r);
     return $por;
 }
-function mensajeRecordatorio(string $cliente, int $saldo, string $negocio, array $conceptos, ?string $vence = null): string {
+// Con $cuenta (liga del estado de cuenta) el cliente puede pagar solo; sin ella se ofrece mandarle el cobro.
+function mensajeRecordatorio(string $cliente, int $saldo, string $negocio, array $conceptos, ?string $vence = null, ?string $cuenta = null): string {
     $c = count($conceptos) === 1 ? $conceptos[0] : implode(', ', array_slice($conceptos, 0, 3)) . (count($conceptos) > 3 ? '…' : '');
     $v = etiquetaVence($vence);
     return 'Hola ' . $cliente . ', te recuerdo que tienes un saldo pendiente de ' . pesos($saldo) . ($negocio !== '' ? ' en ' . $negocio : '') . ' (' . $c . ')'
-        . ($v ? '. ' . $v[0] : '') . '. Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.';
+        . ($v ? '. ' . $v[0] : '') . '. ' . ($cuenta ? 'Puedes ver tu cuenta y pagar con CoDi desde la app de tu banco, sin comisión: ' . $cuenta : 'Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.');
 }
 // Recordatorio de un cliente para el asistente: acepta parte del nombre, como historial_cliente.
-function textoRecordatorio(Repositorio $repo, string $nombre, string $negocio): array {
+function textoRecordatorio(Repositorio $repo, string $nombre, string $negocio, ?callable $cuentaUrl = null): array {
     $nombre = trim($nombre);
     if ($nombre === '' || strlen($nombre) > 100) throw new ErrorNegocio('Falta o es muy largo: cliente');
-    $todos = recordatorios($repo, $negocio);
+    $todos = recordatorios($repo, $negocio, $cuentaUrl);
     $coinciden = array_values(array_filter($todos, fn($r) => stripos($r['cliente'], $nombre) !== false));
     $exacto = array_values(array_filter($coinciden, fn($r) => mb_strtolower($r['cliente']) === mb_strtolower($nombre)));
     if ($exacto) $coinciden = $exacto;
     if (!$coinciden) throw new ErrorNegocio('Ese cliente no tiene saldo pendiente o no existe');
     if (count($coinciden) > 1) return ['varios_clientes' => array_column($coinciden, 'cliente'), 'siguiente' => 'Pregunta al usuario a cuál cliente quiere recordarle.'];
     $r = $coinciden[0];
-    return ['cliente' => $r['cliente'], 'saldo_centavos' => $r['saldo_centavos'], 'vence' => $r['vence'], 'mensaje' => $r['mensaje'],
+    return ['cliente' => $r['cliente'], 'saldo_centavos' => $r['saldo_centavos'], 'vence' => $r['vence'], 'mensaje' => $r['mensaje'], 'estado_cuenta_url' => $r['cuenta_url'],
         'whatsapp_url' => whatsapp($r['mensaje'], $r['telefono']), 'chat_directo' => $r['telefono'] !== null,
         'siguiente' => 'Muestra el mensaje y el enlace. PagitOS no envia mensajes: el usuario lo manda desde WhatsApp.'];
 }

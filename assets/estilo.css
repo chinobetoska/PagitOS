@@ -675,3 +675,34 @@ button:active,.boton:active,.boton-sec:active{transform:scale(.98)}
   a.boton.wa,.boton.wa,.boton.wa span{color:#fff}
   .mas-datos summary small,.ajustes legend small{color:#a9b4cc}
 }
+/* ===== Estado de cuenta público del cliente (cuenta.php) ===== */
+.cuenta-cliente{max-width:560px}
+.cuenta-cliente .marca{margin:0 0 4px;color:#7c5a12;font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.total-cuenta{display:flex;flex-direction:column;gap:2px;margin:8px 0 16px;padding:16px 18px;border-radius:16px;background:linear-gradient(135deg,var(--barra),var(--barra-2));color:#fff}
+.total-cuenta p{margin:0;color:var(--oro);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.total-cuenta b{font-size:2rem;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.total-cuenta small{color:#c7d4f2}
+.total-cuenta.cero{background:linear-gradient(135deg,#047857,#059669)}
+.total-cuenta.cero p{color:#d1fae5}
+.lista-cuenta{list-style:none;margin:0 0 8px;padding:0}
+.lista-cuenta li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--borde)}
+.lista-cuenta li:first-child{border-top:0}
+.lista-cuenta li>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lista-cuenta small{color:var(--gris)}
+.monto-cuenta{display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right;font-variant-numeric:tabular-nums}
+.monto-cuenta form{margin:0}
+.monto-cuenta button{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:40px;margin:0;padding:0 14px;font-size:.875rem;white-space:nowrap}
+.monto-cuenta a{font-size:.875rem}
+.pagar-cuenta{text-align:center}
+.pagar-cuenta .qrimg{display:block;margin:12px auto}
+.pagar-cuenta a.boton,.pagar-cuenta a.boton-sec{margin-top:8px}
+.cuenta-cliente>.pie{text-align:center;color:var(--gris);font-size:.8125rem}
+.cuenta-liga{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0 0;font-size:.875rem}
+.cuenta-liga a{display:inline-flex;align-items:center;gap:6px}
+button.chico{width:auto;min-height:36px;margin:0;padding:0 12px;font-size:.8125rem}
+@media screen and (prefers-color-scheme:dark){
+  .lista-cuenta li{border-color:rgb(255 255 255/.08)}
+  .lista-cuenta small,.cuenta-cliente>.pie{color:#94a3b8}
+  .cuenta-cliente .marca{color:var(--oro)}
+  .pagar-cuenta .qr small{color:#475569}
+}

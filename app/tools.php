@@ -77,6 +77,11 @@ function definiciones(bool $simulado): array {
         $t('cobros_pendientes', 'SOLO LECTURA. Lista los cobros abiertos: preparados sin confirmar y pendientes con QR o link vigente.', [], []),
         $t('cancelar_cobro', $simulado ? 'Cancela un cobro preparado o pendiente y libera el saldo apartado. Usar solo despues de que el usuario lo pida o confirme.' : 'No cancela directamente: devuelve el enlace para que el usuario confirme la cancelacion en la pantalla de PagitOS.', ['cobro_id' => $i]),
         $t('texto_recordatorio', 'SOLO LECTURA. Prepara el mensaje de WhatsApp para recordarle a un cliente su saldo. Devuelve el texto y un enlace de WhatsApp (directo al chat si hay telefono). No envia nada: el usuario lo manda.', ['cliente' => $s]),
+        $t('registrar_pago_efectivo', 'Registra un pago que el cliente hizo EN EFECTIVO (en mano, no por CoDi): lo descuenta de la deuda y genera comprobante. Usar solo cuando el usuario diga que ya recibio el dinero; confirma con el cliente, la deuda y el monto antes. No mueve dinero.', ['deuda_id' => $i, 'monto_centavos' => $i]),
+        $t('editar_deuda', 'Corrige una deuda: cliente, concepto, monto, telefono o fecha limite. Solo manda los campos que cambian. El saldo se ajusta solo; el monto no puede quedar por debajo de lo ya pagado mas lo apartado en un cobro vigente. Confirma el cambio con el usuario antes.', [
+            'deuda_id' => $i, 'cliente' => $s, 'concepto' => $s, 'monto_centavos' => $i,
+            'telefono' => $s + ['description' => '10 digitos; vacio = quitarlo'], 'vence' => $s + ['description' => 'AAAA-MM-DD; vacio = quitarla'],
+        ], ['deuda_id']),
         $t('resumen_cobranza', 'SOLO LECTURA. Totales cobrados (pagado), apartados en cobros vigentes (pendiente), cobros preparados sin confirmar, saldo por cobrar y cobros recientes con enlace al comprobante.', [], []),
     ];
     if ($simulado) $lista[] = $t('simular_pago', 'SOLO PRUEBAS: marca un cobro pendiente como pagado.', ['cobro_id' => $i]);
@@ -495,6 +500,27 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
 
         case 'texto_recordatorio':
             return textoRecordatorio($repo, texto($a, 'cliente', 100), '');
+
+        case 'registrar_pago_efectivo':
+            $id = pagoEfectivo($repo, entero($a, 'deuda_id'), entero($a, 'monto_centavos'));
+            $c = cobro($repo, $id);
+            return ['cobro_id' => $id, 'cliente' => $c['cliente'], 'concepto' => $c['concepto'], 'pagado_centavos' => (int)$c['monto_centavos'],
+                'saldo_centavos' => (int)$c['saldo_centavos'], 'forma' => 'efectivo', 'siguiente' => 'Confirma al usuario el pago y el saldo que queda. Puede mandar recibo_url al cliente.'];
+
+        case 'editar_deuda':
+            $id = entero($a, 'deuda_id');
+            $d = $repo->resumenDeuda($id) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $cad = fn(string $k, int $max): string => array_key_exists($k, $a) ? texto($a, $k, $max) : (string)$d[$k];
+            $extras = null;
+            if (array_key_exists('telefono', $a) || array_key_exists('vence', $a)) {
+                if (!$repo->extras()) throw new ErrorNegocio('Telefono y fecha limite no estan activos: falta importar el archivo SQL de clientes');
+                $extras = extrasDe([
+                    'telefono' => array_key_exists('telefono', $a) ? $a['telefono'] : ($d['telefono'] ?? null),
+                    'vence' => array_key_exists('vence', $a) ? $a['vence'] : (isset($d['vence']) ? substr((string)$d['vence'], 0, 10) : null),
+                ]);
+            }
+            $cambio = editarDeuda($repo, $id, $cad('cliente', 100), $cad('concepto', 200), array_key_exists('monto_centavos', $a) ? entero($a, 'monto_centavos') : (int)$d['monto_centavos'], $extras);
+            return ['cambio' => $cambio] + ($repo->resumenDeuda($id) ?? []) + ['siguiente' => $cambio ? 'Confirma al usuario como quedo la deuda.' : 'No hubo cambios.'];
 
         case 'cobros_pendientes':
             $l = cobrosPorPagar($repo);

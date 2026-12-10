@@ -1,5 +1,7 @@
 # PagitOS - MCP (PHP, cobros CoDi con pey)
 
+[![Pruebas](https://github.com/chinobetoska/PagitOS/actions/workflows/pruebas.yml/badge.svg)](https://github.com/chinobetoska/PagitOS/actions/workflows/pruebas.yml)
+
 ## Capas
 - `app/conexion/` a que base se conecta
 - `app/datos/`    consultas (contratos `Repositorio` y `Cuentas`)
@@ -61,7 +63,15 @@ Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-
 - **Editar deuda** (`index.php?editar=...`): cambia cliente, concepto y monto. El saldo se mueve lo mismo que el monto, y el monto
   no puede quedar por debajo de lo ya pagado más lo apartado en un cobro vigente. El cambio queda en la bitácora (`deuda_editada`). No necesita cambios en la base.
 - **Recordatorios** (`index.php?recordatorios`, o "Recordar a todos" en el tablero): un renglón por cliente con saldo y su mensaje de WhatsApp listo.
-  Los enviados se marcan con ✓ solo en ese dispositivo (localStorage, por día).
+  Los enviados se marcan con ✓ solo en ese dispositivo (localStorage, por día). El mensaje incluye la liga del estado de cuenta del cliente.
+
+## Estado de cuenta para el cliente
+`cuenta.php?c=...` es una página pública que el negocio manda por WhatsApp (desde Recordatorios, la ficha del cliente o Claude).
+- El cliente ve su saldo, lo que debe (con fecha límite) y sus pagos con comprobante. No necesita cuenta ni contraseña.
+- "Pagar con CoDi" genera su propio cobro por el saldo libre de esa deuda: QR (10 min) y link de pago. Si ya hay uno vigente lo reusa y no vuelve a llamar a pey.
+- La liga lleva el negocio y el nombre del cliente firmados con `APP_KEY` (HMAC); alterada o de otro negocio da 404. Si cambias el nombre del cliente, manda la liga nueva.
+- Freno: 12 cobros nuevos por liga y 30 por IP cada hora (tabla `intentos_login`). Cada cobro queda en la bitácora (`cobro_desde_estado_de_cuenta`).
+- En el demo el cobro es simulado y hay un botón "Simular que pagué". No necesita cambios en la base.
 
 ## Herramientas para Claude (MCP)
 Además de registrar, consultar, preparar y confirmar cobros:
@@ -70,6 +80,9 @@ Además de registrar, consultar, preparar y confirmar cobros:
 - `cobros_pendientes` (solo lectura): cobros preparados sin confirmar y pendientes con QR o link vigente.
 - `cancelar_cobro`: en modo simulado cancela; en modo real solo devuelve `cancelar_url` y la persona confirma en la pantalla.
 - `texto_recordatorio` (solo lectura): mensaje de WhatsApp con el saldo de un cliente y su enlace (directo al chat si hay teléfono). No envía nada.
+- `registrar_pago_efectivo`: registra un pago en mano, lo descuenta y devuelve `recibo_url`. No mueve dinero, así que funciona también en modo real.
+- `editar_deuda`: corrige cliente, concepto, monto, teléfono o fecha límite; solo cambia los campos que se mandan.
+- `historial_cliente` y `texto_recordatorio` devuelven `estado_cuenta_url` (la liga del estado de cuenta del cliente).
 - `registrar_deuda` acepta `telefono` y `vence` (AAAA-MM-DD) opcionales.
 
 ## Teléfono y fecha límite (opcional)
@@ -91,6 +104,10 @@ Con teléfono, "Recordar por WhatsApp" abre directo el chat del cliente. Las deu
 `php app/probar-flujos.php "mysql:host=127.0.0.1;dbname=BASE_VACIA;charset=utf8mb4" usuario clave` con una base vacía que
 ya tenga los esquemas. Pasa en MariaDB 10.11 (con y sin `mysql-clientes.sql`).
 Para el video y la entrega: `GUION-VIDEO.md` y `ENTREGA.md`.
+
+## Pruebas automáticas en GitHub
+`.github/workflows/pruebas.yml` corre en cada push y pull request: revisión de sintaxis, `probar-flujos.php`, `simulador.php` y
+`probar-base.php` en SQLite, y otra vez flujos y capa de datos en MariaDB 10.11. No usa llaves reales (pey es falso).
 
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).

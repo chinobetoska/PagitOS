@@ -260,6 +260,7 @@ if ($dentro) {
             foreach ($ficha['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
             unset($c);
             foreach ($ficha['pagos'] as &$p) $p['recibo'] = urlRecibo($cfg, (int)$p['cobro_id'], $demo);
+            $ficha['cuenta_url'] = urlCuenta($cfg, $demo ? 1 : $negocioId, $ficha['cliente'], $demo);
             unset($p);
         } elseif (isset($_GET['historial'])) {
             $periodo = $str($_GET, 'p');
@@ -276,7 +277,7 @@ if ($dentro) {
             $editar['apartado_centavos'] = $repo->pendiente((int)$editar['deuda_id']);
             $editar['minimo_centavos'] = (int)$editar['monto_centavos'] - (int)$editar['saldo_centavos'] + $editar['apartado_centavos'];
         } elseif (isset($_GET['recordatorios'])) {
-            $recordar = recordatorios($repo, $negocio);
+            $recordar = recordatorios($repo, $negocio, fn(string $c): string => urlCuenta($cfg, $demo ? 1 : $negocioId, $c, $demo));
         } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
