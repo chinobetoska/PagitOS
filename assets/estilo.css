@@ -898,3 +898,87 @@ p.anular{margin:14px 0 0;font-size:.88rem;text-align:center}
 p.anular a{color:var(--tinta-2)}
 @media screen and (prefers-color-scheme:dark){:root:not([data-tema="claro"]) .anular-chico{color:#fca5a5}}
 @media screen{:root[data-tema="oscuro"] .anular-chico{color:#fca5a5}}
+
+/* ===== Botones: acciones de deuda, barra inferior, buscador y lista de clientes (10 dic, noche) ===== */
+/* Orden en celular: resumen, nueva deuda, por cobrar, cobros recientes y al final las pruebas tecnicas */
+.escritorio .nueva{order:2}.escritorio [data-cobranza]{order:3}.escritorio .recientes{order:4}.escritorio .laboratorio{order:5}
+
+/* Fila Cobrar: monto + boton principal */
+.cobrar-fila{margin-top:12px}
+.cobrar-fila input{margin-top:0}
+.cobrar-fila button{flex:0 0 auto;width:auto;min-width:120px}
+
+/* Acciones secundarias: tres botones iguales, comodos para el pulgar */
+.acciones-deuda{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.acciones-deuda:has(> details:only-child){grid-template-columns:minmax(0,1fr)}
+.accion{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 10px;border-radius:12px;
+  border:1px solid var(--borde);background:var(--papel,#fff);color:var(--tinta);font-size:.88rem;font-weight:600;text-decoration:none;
+  cursor:pointer;list-style:none;user-select:none;transition:transform .15s,box-shadow .15s,border-color .15s,background .15s}
+.accion::-webkit-details-marker{display:none}
+.accion .ico{width:18px;height:18px;flex:0 0 auto}
+.accion span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.accion:hover{transform:translateY(-1px);box-shadow:var(--sombra);border-color:var(--borde-fuerte,var(--borde));text-decoration:none}
+.accion:active{transform:translateY(0) scale(.98)}
+.accion:focus-visible{outline:3px solid var(--accion);outline-offset:2px}
+.accion.wa{color:#166534;background:#f0fdf4;border-color:#bbf7d0}
+.accion.efectivo{color:#075985;background:#f0f9ff;border-color:#bae6fd}
+.mas-acciones{position:relative}
+.mas-acciones[open]>summary{border-color:var(--accion);box-shadow:var(--anillo,0 0 0 3px rgb(29 78 216/.2))}
+.menu-mas{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:200px;padding:6px;border-radius:14px;
+  background:var(--papel,#fff);border:1px solid var(--borde);box-shadow:var(--sombra-alta,0 18px 40px -16px rgb(0 0 0/.35));animation:mas-abrir .14s ease-out}
+.menu-mas a{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:10px;color:var(--tinta);font-weight:600;text-decoration:none}
+.menu-mas a:hover,.menu-mas a:focus-visible{background:color-mix(in srgb,currentColor 9%,transparent);text-decoration:none}
+.menu-mas a.peligro{color:var(--rojo);margin-top:4px;border-top:1px solid var(--borde);border-radius:0 0 10px 10px}
+.menu-mas .ico{width:18px;height:18px}
+@keyframes mas-abrir{from{opacity:0;transform:translateY(-4px)}}
+
+/* Buscador: en pantallas angostas el boton queda solo con la lupa */
+@media (max-width:440px){
+  form[role=search] button{flex:0 0 52px;width:52px;min-width:52px;padding:0}
+  form[role=search] button span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  form[role=search] button .ico{margin:0}
+  .cobrar-fila button{min-width:112px;padding:12px 14px}
+}
+
+/* Lista de clientes: nunca se sale de la tarjeta */
+.lista-clientes{grid-template-columns:minmax(0,1fr)}
+.lista-clientes li{min-width:0}
+.lista-clientes .linea{min-width:0}
+.lista-clientes .estado.al-corriente{flex:0 0 auto;font-size:.78rem;padding:4px 9px}
+@media (max-width:440px){.lista-clientes .linea{gap:10px;padding:12px}.lista-clientes .estado.al-corriente span{display:none}.lista-clientes .estado.al-corriente{padding:6px}}
+
+/* Pagina actual en el menu */
+.menu a[aria-current="page"]{color:var(--accion);background:color-mix(in srgb,var(--accion) 12%,transparent);border-radius:10px}
+
+/* Barra inferior: solo en celular */
+.barra-inferior{display:none}
+@media (max-width:720px){
+  .barra-inferior{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;display:grid;grid-template-columns:repeat(5,1fr);
+    align-items:end;padding:6px;border-radius:20px;background:var(--vidrio,rgb(255 255 255/.86));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    border:1px solid var(--borde);box-shadow:0 14px 34px -14px rgb(15 23 42/.45)}
+  .barra-inferior a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border-radius:14px;
+    color:var(--tinta-2,var(--gris));font-size:.7rem;font-weight:600;text-decoration:none;transition:color .15s,background .15s}
+  .barra-inferior a .ico{width:22px;height:22px}
+  .barra-inferior a[aria-current="page"]{color:var(--accion);background:color-mix(in srgb,var(--accion) 11%,transparent)}
+  .barra-inferior .boton-nueva{color:#fff;background:linear-gradient(180deg,var(--accion),var(--accion-hover));margin-top:-18px;min-height:60px;border-radius:18px;
+    box-shadow:0 10px 22px -8px color-mix(in srgb,var(--accion) 70%,transparent)}
+  .barra-inferior .boton-nueva:active{transform:scale(.96)}
+  body:has(.barra-inferior){padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  body:has(.barra-inferior) .subir{bottom:calc(100px + env(safe-area-inset-bottom))}
+  body:has(.barra-inferior) header .menu a[href="index.php?clientes"],body:has(.barra-inferior) header .menu a[href="index.php?historial"],body:has(.barra-inferior) header .menu a[href="index.php?recordatorios"]{display:none}
+}
+@media print{.barra-inferior,.acciones-deuda,.cobrar-fila{display:none!important}}
+@media (prefers-reduced-motion:reduce){.menu-mas{animation:none}.accion,.barra-inferior a{transition:none}}
+@media screen and (prefers-color-scheme:dark){:root:not([data-tema="claro"]) .accion{background:#0c2236;border-color:#1c3a57;color:var(--tinta)}:root:not([data-tema="claro"]) .accion.wa{background:#0b2a22;border-color:#1d5a45;color:#86efac}:root:not([data-tema="claro"]) .accion.efectivo{background:#0b2740;border-color:#1f4f77;color:#7dd3fc}:root:not([data-tema="claro"]) .menu-mas{background:#0C1E32;border-color:#1c3a57}:root:not([data-tema="claro"]) .menu-mas a.peligro{color:#fca5a5;border-top-color:#1c3a57}:root:not([data-tema="claro"]) .barra-inferior{background:rgb(8 22 36/.86);border-color:#1c3a57}:root:not([data-tema="claro"]) .barra-inferior .boton-nueva{background:linear-gradient(180deg,#45b8ec,#2a9ed8);color:#04121f}:root:not([data-tema="claro"]) .barra-inferior a[aria-current="page"],:root:not([data-tema="claro"]) .menu a[aria-current="page"]{color:#7fc9f0;background:rgb(56 189 248/.12)}}
+@media screen{:root[data-tema="oscuro"] .accion{background:#0c2236;border-color:#1c3a57;color:var(--tinta)}:root[data-tema="oscuro"] .accion.wa{background:#0b2a22;border-color:#1d5a45;color:#86efac}:root[data-tema="oscuro"] .accion.efectivo{background:#0b2740;border-color:#1f4f77;color:#7dd3fc}:root[data-tema="oscuro"] .menu-mas{background:#0C1E32;border-color:#1c3a57}:root[data-tema="oscuro"] .menu-mas a.peligro{color:#fca5a5;border-top-color:#1c3a57}:root[data-tema="oscuro"] .barra-inferior{background:rgb(8 22 36/.86);border-color:#1c3a57}:root[data-tema="oscuro"] .barra-inferior .boton-nueva{background:linear-gradient(180deg,#45b8ec,#2a9ed8);color:#04121f}:root[data-tema="oscuro"] .barra-inferior a[aria-current="page"],:root[data-tema="oscuro"] .menu a[aria-current="page"]{color:#7fc9f0;background:rgb(56 189 248/.12)}}
+/* Areas de toque de al menos 40-44 px en celular */
+.chip{min-height:40px;display:inline-flex;align-items:center}
+.recordar-todos{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px}
+.tablero .top li a{display:inline-flex;align-items:center;min-height:40px;padding:0 4px;margin:-8px -4px}
+details.mas-datos>summary{min-height:44px;display:flex;align-items:center;gap:6px}
+.cuenta-liga a,.ver-recibo,.anular-chico{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+button.chico{min-height:40px}
+@media (max-width:440px){.acciones-deuda .accion{flex-direction:column;gap:3px;min-height:54px;padding:6px 4px;font-size:.76rem}.acciones-deuda .accion .ico{width:20px;height:20px}}
+.mas-acciones.arriba .menu-mas{top:auto;bottom:calc(100% + 6px)}
+.lista-clientes .linea,.lista-clientes .linea b,.lista-clientes .linea strong{color:var(--tinta)}
+.menu-mas a.editar{color:var(--tinta)}

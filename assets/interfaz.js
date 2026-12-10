@@ -32,6 +32,44 @@
     });
   }
 
+  // Menu "Mas" de cada deuda: uno abierto a la vez; se cierra al tocar fuera o con Escape
+  var mas = document.querySelectorAll('[data-mas]');
+  Array.prototype.forEach.call(mas, function (d) {
+    d.addEventListener('toggle', function () {
+      if (!d.open) return;
+      Array.prototype.forEach.call(mas, function (o) { if (o !== d) o.open = false; });
+      // Si no cabe abajo (barra inferior o fin de pantalla), abre hacia arriba
+      var m = d.querySelector('.menu-mas'), barra = document.querySelector('.barra-inferior');
+      var limite = window.innerHeight - (barra && barra.offsetParent !== null ? barra.offsetHeight + 24 : 12);
+      d.classList.remove('arriba');
+      if (m && m.getBoundingClientRect().bottom > limite) d.classList.add('arriba');
+    });
+  });
+  document.addEventListener('click', function (ev) {
+    Array.prototype.forEach.call(mas, function (d) { if (d.open && !d.contains(ev.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    Array.prototype.forEach.call(mas, function (d) { if (d.open) { d.open = false; d.querySelector('summary').focus(); } });
+  });
+
+  // Boton "Nueva" de la barra inferior: en el inicio lleva al formulario y pone el cursor en Cliente
+  function irANueva() {
+    var f = document.getElementById('nueva');
+    if (location.hash !== '#nueva' || !f) return;
+    f.scrollIntoView({ block: 'start' });
+    var c = f.querySelector('input[name="cliente"]');
+    if (c) c.focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', irANueva);
+  var nueva = document.querySelector('[data-nueva]');
+  if (nueva && document.getElementById('nueva')) nueva.addEventListener('click', function (ev) {
+    ev.preventDefault();
+    if (location.hash !== '#nueva') history.replaceState(null, '', '#nueva');
+    irANueva();
+  });
+  irANueva();
+
   Array.prototype.forEach.call(document.querySelectorAll('[data-cerrar-aviso]'), function (b) {
     b.hidden = false;
     b.addEventListener('click', function () {
