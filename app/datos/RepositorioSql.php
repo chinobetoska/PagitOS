@@ -156,7 +156,7 @@ class RepositorioSql implements Repositorio {
         $this->q('UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?' . $this->n(), [$centavos, $deudaId]);
     }
     public function resumenDeuda(int $id): ?array {
-        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.saldo_centavos,
+        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos,
             (SELECT COUNT(*) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente') AS pendientes,
             (SELECT COUNT(*) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagos,
             (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagado_centavos
@@ -168,6 +168,9 @@ class RepositorioSql implements Repositorio {
             (SELECT MAX(p.creado) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_en,
             (SELECT MAX(p.transaccion_id) FROM pagos p WHERE p.cobro_id = c.id) AS transaccion
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id LEFT JOIN negocios n ON n.id = c.negocio_id WHERE c.id = ?', [$cobroId])->fetch() ?: null;
+    }
+    public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
+        $this->q('UPDATE deudas SET cliente = ?, concepto = ?, monto_centavos = ?, saldo_centavos = ? WHERE id = ?' . $this->n(), [$cliente, $concepto, $monto, $saldo, $id]);
     }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio

@@ -279,7 +279,7 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         if (!$d) return null;
         $cs = $this->buscar('cobros', ['deuda_id' => $id], ['projection' => ['estado' => 1]]);
         $ps = $this->pagosDe(array_map(fn($c) => $c['_id'], $cs));
-        return ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'saldo_centavos' => (int)$d['saldo_centavos'],
+        return ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'],
             'pendientes' => count(array_filter($cs, fn($c) => $c['estado'] === 'pendiente')),
             'pagos' => count($ps), 'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps))];
     }
@@ -294,6 +294,9 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
             'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'saldo_centavos' => (int)$d['saldo_centavos'],
             'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps)),
             'pagado_en' => $max('creado'), 'transaccion' => $max('transaccion_id')];
+    }
+    public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
+        $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['cliente' => $cliente, 'concepto' => $concepto, 'monto_centavos' => $monto, 'saldo_centavos' => $saldo]]));
     }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio

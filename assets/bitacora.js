@@ -11,7 +11,7 @@
   var vieja = true, cargando = false, otraVez = false;
 
   var NOMBRES = {
-    deuda_registrada: 'Deuda registrada', deuda_borrada: 'Deuda borrada',
+    deuda_registrada: 'Deuda registrada', deuda_editada: 'Deuda editada', deuda_borrada: 'Deuda borrada',
     cobro_preparado: 'Cobro preparado', cobro_confirmado: 'Cobro confirmado (simulado)',
     reserva_creada: 'Saldo apartado (reserva)', qr_creado: 'QR CoDi generado', qr_fallido: 'No se pudo generar el QR',
     link_creado: 'Link de pago generado', link_fallido: 'No se pudo generar el link',

@@ -119,3 +119,80 @@ function exportarCsv(Repositorio $repo, string $que): never {
     }
     throw new ErrorNegocio('Ese reporte no existe');
 }
+
+// ===== Para el asistente (MCP) y la pantalla de recordatorios. Solo lectura. =====
+
+// Resumen del dia: cobrado hoy (con cada pago), por cobrar, quien debe mas y cobros que esperan pago.
+function resumenDelDia(Repositorio $repo, ?int $ahora = null): array {
+    $ahora ??= time();
+    $t = tablero($repo, $ahora);
+    $pagos = array_map(fn(array $p): array => [
+        'cobro_id' => (int)$p['cobro_id'], 'cliente' => $p['cliente'], 'concepto' => $p['concepto'],
+        'monto_centavos' => (int)$p['monto_centavos'], 'forma' => FORMAS_DE_PAGO[formaDePago($p['transaccion_id'])] ?? '',
+        'hora' => fechaLocal($p['creado'], 'H:i'),
+    ], $repo->listarPagos(['desde' => inicioDeHoyUtc($ahora), 'limite' => 200]));
+    $porPagar = count(cobrosPorPagar($repo, $ahora));
+    $texto = 'Hoy llevas ' . pesos($t['cobrado_hoy_centavos']) . ' cobrados en ' . $t['pagos_hoy'] . ' pago' . ($t['pagos_hoy'] === 1 ? '' : 's')
+        . '. Te deben ' . pesos($t['por_cobrar_centavos']) . ' entre ' . $t['clientes'] . ' cliente' . ($t['clientes'] === 1 ? '' : 's') . '.'
+        . ($t['top'] ? ' Quien más debe: ' . $t['top'][0]['cliente'] . ' (' . pesos($t['top'][0]['saldo_centavos']) . ').' : '')
+        . ($porPagar ? " Hay $porPagar cobro" . ($porPagar === 1 ? '' : 's') . ' esperando pago o confirmación.' : '');
+    return [
+        'fecha' => fechaLocal(gmdate('Y-m-d H:i:s', $ahora), 'Y-m-d'),
+        'cobrado_hoy_centavos' => $t['cobrado_hoy_centavos'], 'pagos_hoy' => $t['pagos_hoy'], 'pagos' => $pagos,
+        'por_cobrar_centavos' => $t['por_cobrar_centavos'], 'clientes_con_deuda' => $t['clientes'],
+        'quien_debe_mas' => $t['top'], 'cobros_por_pagar' => $porPagar, 'resumen' => $texto,
+    ];
+}
+
+// Cobros que siguen abiertos: preparados sin confirmar y pendientes con QR o link vigente.
+function cobrosPorPagar(Repositorio $repo, ?int $ahora = null): array {
+    $ahora ??= time();
+    $lista = array_merge($repo->historialCobros(['estado' => 'preparado', 'limite' => 100]), $repo->historialCobros(['estado' => 'pendiente', 'limite' => 100]));
+    $lista = array_values(array_filter($lista, fn(array $c): bool => $c['estado'] === 'preparado' || estadoVisible($c, $ahora)[1] === 'pendiente'));
+    usort($lista, fn($a, $b) => [$b['creado'], (int)$b['cobro_id']] <=> [$a['creado'], (int)$a['cobro_id']]);
+    return array_map(fn(array $c): array => [
+        'cobro_id' => (int)$c['cobro_id'], 'deuda_id' => (int)$c['deuda_id'], 'cliente' => $c['cliente'], 'concepto' => $c['concepto'],
+        'monto_centavos' => (int)$c['monto_centavos'], 'estado' => $c['estado'], 'estado_visible' => estadoVisible($c, $ahora)[0],
+        'creado' => fechaLocal($c['creado']),
+    ], $lista);
+}
+
+// Historial de un cliente para el asistente. Acepta parte del nombre: si coincide con varios clientes, los lista.
+function historialClienteAsistente(Repositorio $repo, string $nombre): array {
+    $nombre = trim($nombre);
+    if ($nombre === '' || strlen($nombre) > 100) throw new ErrorNegocio('Falta o es muy largo: cliente');
+    $nombres = [];
+    foreach (buscarDeudas($repo, ['cliente' => $nombre, 'estado' => 'todas'])['deudas'] as $d) $nombres[mb_strtolower(trim($d['cliente']))] ??= $d['cliente'];
+    if (!$nombres) throw new ErrorNegocio('No encontré a ningún cliente con ese nombre');
+    $exacto = $nombres[mb_strtolower($nombre)] ?? (count($nombres) === 1 ? reset($nombres) : null);
+    if ($exacto === null) return ['varios_clientes' => array_values($nombres), 'siguiente' => 'Pregunta al usuario cuál de estos clientes quiere ver.'];
+    $f = fichaCliente($repo, $exacto) ?? throw new ErrorNegocio('No encontré a ningún cliente con ese nombre');
+    return [
+        'cliente' => $f['cliente'], 'debe_centavos' => $f['debe_centavos'], 'pagado_centavos' => $f['pagado_centavos'],
+        'cliente_desde' => fechaLocal($f['cliente_desde'], 'Y-m-d'),
+        'deudas' => array_map(fn($d) => ['deuda_id' => $d['deuda_id'], 'concepto' => $d['concepto'], 'monto_original_centavos' => $d['monto_original_centavos'],
+            'saldo_centavos' => $d['saldo_centavos'], 'estado' => tipoDeuda($d), 'creada' => fechaLocal($d['creada'], 'Y-m-d')], $f['deudas']),
+        'pagos' => array_map(fn($p) => ['cobro_id' => (int)$p['cobro_id'], 'concepto' => $p['concepto'], 'monto_centavos' => (int)$p['monto_centavos'],
+            'forma' => FORMAS_DE_PAGO[formaDePago($p['transaccion_id'])] ?? '', 'fecha' => fechaLocal($p['creado'])], $f['pagos']),
+    ];
+}
+
+// Recordatorios: un renglon por cliente con saldo, con su mensaje de WhatsApp listo.
+function recordatorios(Repositorio $repo, string $negocio): array {
+    $por = [];
+    foreach (buscarDeudas($repo, ['estado' => 'con_saldo'])['deudas'] as $d) {
+        $k = mb_strtolower(trim($d['cliente']));
+        $por[$k] ??= ['cliente' => $d['cliente'], 'saldo_centavos' => 0, 'conceptos' => []];
+        $por[$k]['saldo_centavos'] += (int)$d['saldo_centavos'];
+        $por[$k]['conceptos'][] = $d['concepto'];
+    }
+    usort($por, fn($a, $b) => [$b['saldo_centavos'], $a['cliente']] <=> [$a['saldo_centavos'], $b['cliente']]);
+    foreach ($por as &$r) $r['mensaje'] = mensajeRecordatorio($r['cliente'], $r['saldo_centavos'], $negocio, $r['conceptos']);
+    unset($r);
+    return $por;
+}
+function mensajeRecordatorio(string $cliente, int $saldo, string $negocio, array $conceptos): string {
+    $c = count($conceptos) === 1 ? $conceptos[0] : implode(', ', array_slice($conceptos, 0, 3)) . (count($conceptos) > 3 ? '…' : '');
+    return 'Hola ' . $cliente . ', te recuerdo que tienes un saldo pendiente de ' . pesos($saldo) . ($negocio !== '' ? ' en ' . $negocio : '') . ' (' . $c . '). '
+        . 'Si quieres te mando tu cobro CoDi para pagar desde la app de tu banco, sin comisión.';
+}

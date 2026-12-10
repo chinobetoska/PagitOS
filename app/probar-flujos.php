@@ -308,6 +308,26 @@ try {
     $beto->get('?exportar=nada');
     $ok(str_contains(aviso($beto->get()['cuerpo']), 'no existe'), 'reporte desconocido: aviso');
 
+    // ---------- Editar deuda y recordatorios ----------
+    $ok(codigoEn($beto->get('?cliente=' . rawurlencode('Señora Carmen'))['cuerpo'], 'editar') === $efe, 'la deuda tiene enlace para editar');
+    $r = $beto->get("?editar=$efe");
+    $ok(str_contains($r['cuerpo'], 'Editar deuda') && str_contains($r['cuerpo'], 'value="100.00"') && str_contains($r['cuerpo'], 'no puede ser menor a $40.00'), 'pantalla de editar con monto y minimo');
+    $r = $beto->post('editar_deuda', ['deuda_id' => $efe, 'cliente' => 'Señora Carmen', 'concepto' => 'Mandado', 'monto' => '30']);
+    $ok(str_contains(aviso($r['cuerpo']), 'no puede ser menor') && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaCarmen])['s'] === 6000, 'editar no deja el monto por debajo de lo pagado');
+    $r = $ana->post('editar_deuda', ['deuda_id' => $efe, 'cliente' => 'Ana', 'concepto' => 'x', 'monto' => '1']);
+    $ok(str_contains(aviso($r['cuerpo']) . aviso($ana->get()['cuerpo']), 'no encontrada') && $fila('SELECT cliente FROM deudas WHERE id = ?', [$deudaCarmen])['cliente'] === 'Señora Carmen', 'Ana no puede editar una deuda ajena');
+    $r = $beto->post('editar_deuda', ['deuda_id' => $efe, 'cliente' => 'Señora Carmen', 'concepto' => 'Mandado grande', 'monto' => '150']);
+    $d = $fila('SELECT concepto, monto_centavos AS m, saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaCarmen]);
+    $ok(str_contains(aviso($r['cuerpo']), 'Deuda actualizada') && $d == ['concepto' => 'Mandado grande', 'm' => 15000, 's' => 11000], 'editar cambia concepto y monto y ajusta el saldo');
+    $ev = $fila("SELECT detalle FROM bitacora WHERE evento = 'deuda_editada' AND deuda_id = ?", [$deudaCarmen]);
+    $ok($ev && str_contains($ev['detalle'], '"monto_antes":10000') && str_contains($ev['detalle'], '"concepto_antes":"Mandado"'), 'la edicion queda en la bitacora');
+    $r = $beto->post('editar_deuda', ['deuda_id' => $efe, 'cliente' => 'Señora Carmen', 'concepto' => 'Mandado grande', 'monto' => '150']);
+    $ok(str_contains(aviso($r['cuerpo']), 'No hubo cambios'), 'editar sin cambios: aviso');
+    $ok(str_contains($beto->get()['cuerpo'], 'Recordar a todos'), 'el tablero ofrece recordar a todos');
+    $r = $beto->get('?recordatorios');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Recordatorios') && str_contains($r['cuerpo'], 'wa.me/?text=') && str_contains($r['cuerpo'], rawurlencode('$110.00')) && str_contains($r['cuerpo'], 'Mandado grande') && !str_contains($r['cuerpo'], '<script>alert'), 'recordatorios: un mensaje de WhatsApp por cliente con su saldo');
+    $ok(!str_contains($ana->get('?recordatorios')['cuerpo'], 'Carmen'), 'Ana no ve los recordatorios del negocio 1');
+
     // ---------- Negocio simulado no llama a pey ----------
     $antes = count(file("$tmp/pey.log"));
     $r = $ana->post('registrar', ['cliente' => 'Cliente de Ana', 'concepto' => 'Fiado', 'monto' => '15']);
@@ -345,6 +365,23 @@ try {
     $x = http('GET', "$base/index.php$aprobar", null, [], "$tmp/anon.txt");
     $ok($x['http'] === 303, 'aprobar sin sesion pide entrar primero');
 
+    // Nuevas herramientas del asistente (negocio real)
+    $cobroMcp = (int)$r['cobro_id'];
+    $nombres = array_column($mcp($mcpFijo, 'tools/list')['result']['tools'] ?? [], 'name');
+    $ok(!array_diff(['resumen_del_dia', 'historial_cliente', 'cobros_pendientes', 'cancelar_cobro'], $nombres), 'MCP lista las herramientas nuevas');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'resumen_del_dia', 'arguments' => []]));
+    $ok(str_starts_with($r['resumen'] ?? '', 'Hoy llevas') && ($r['cobrado_hoy_centavos'] ?? 0) >= 4000 && in_array('Efectivo', array_column($r['pagos'] ?? [], 'forma'), true) && ($r['quien_debe_mas'][0]['cliente'] ?? '') !== '', 'MCP resumen_del_dia');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'historial_cliente', 'arguments' => ['cliente' => 'carmen']]));
+    $ok(($r['cliente'] ?? '') === 'Señora Carmen' && ($r['debe_centavos'] ?? 0) === 11000 && ($r['pagos'][0]['forma'] ?? '') === 'Efectivo' && str_contains($r['pagos'][0]['recibo_url'] ?? '', 'recibo.php'), 'MCP historial_cliente con parte del nombre');
+    $ok(($mcp($mcpFijo, 'tools/call', ['name' => 'historial_cliente', 'arguments' => ['cliente' => 'zzz-nadie']])['result']['isError'] ?? false) === true, 'MCP historial_cliente: cliente inexistente');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'cobros_pendientes', 'arguments' => []]));
+    $p = array_values(array_filter($r['cobros'] ?? [], fn($c) => $c['cobro_id'] === $cobroMcp));
+    $ok($p && $p[0]['estado'] === 'preparado' && str_contains($p[0]['aprobar_url'] ?? '', 'aprobar='), 'MCP cobros_pendientes con el cobro preparado');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'cancelar_cobro', 'arguments' => ['cobro_id' => $cobroMcp]]));
+    $ok(($r['cancelado'] ?? null) === false && str_contains($r['cancelar_url'] ?? '', 'para=cancelar') && $fila('SELECT estado FROM cobros WHERE id = ?', [$cobroMcp])['estado'] === 'preparado', 'MCP negocio real: cancelar solo da el enlace');
+    $x = http('GET', "$base/index.php" . substr($r['cancelar_url'], strlen('https://pagitos.prueba/index.php')), null, [], "$tmp/beto.txt");
+    $ok(str_contains($x['ir'], '?cancelar=' . $cobroMcp . '.'), 'el enlace de cancelar abre la confirmacion en la pantalla');
+
     // Token MCP de Ana: solo ve lo suyo
     $r = $ana->post('token_crear', ['nombre' => 'Claude Code']);
     preg_match('/(pgt_[0-9a-f]{48})/', $r['cuerpo'], $m);
@@ -361,6 +398,14 @@ try {
     $ok(($r['result']['isError'] ?? false) === true, 'token de Ana no prepara cobros sobre deudas ajenas');
     $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'resumen_cobranza', 'arguments' => []]));
     $ok(isset($r['cobrado']) && !in_array($id1, array_column($r['recientes'], 'cobro_id'), true), 'resumen_cobranza solo del negocio');
+    $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'cobros_pendientes', 'arguments' => []]));
+    $ok(in_array(idDe($cobroAna), array_column($r['cobros'] ?? [], 'cobro_id'), true) && !in_array($cobroMcp, array_column($r['cobros'] ?? [], 'cobro_id'), true), 'cobros_pendientes solo del negocio');
+    $ok(($mcp($tokAna, 'tools/call', ['name' => 'cancelar_cobro', 'arguments' => ['cobro_id' => $cobroMcp]])['result']['isError'] ?? false) === true, 'token de Ana no cancela cobros del negocio 1');
+    $ok(($mcp($tokAna, 'tools/call', ['name' => 'historial_cliente', 'arguments' => ['cliente' => 'Carmen']])['result']['isError'] ?? false) === true, 'token de Ana no ve clientes del negocio 1');
+    $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'cancelar_cobro', 'arguments' => ['cobro_id' => idDe($cobroAna)]]));
+    $ok(($r['cancelado'] ?? null) === true && $fila('SELECT estado FROM cobros WHERE id = ?', [idDe($cobroAna)])['estado'] === 'cancelado', 'MCP negocio simulado cancela el cobro');
+    $r = $herr($mcp($tokAna, 'tools/call', ['name' => 'resumen_del_dia', 'arguments' => []]));
+    $ok(!str_contains(json_encode($r, JSON_UNESCAPED_UNICODE), 'Carmen'), 'resumen_del_dia solo del negocio');
     preg_match('/name="token_id" value="(\d+)"/', $ana->get('?claude')['cuerpo'], $m);
     $ana->post('token_revocar', ['token_id' => $m[1] ?? '0']);
     $ok($mcp($tokAna, 'tools/list')['http'] === 401, 'token revocado: 401');

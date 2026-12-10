@@ -58,6 +58,17 @@ Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-
 - **Historial** (`index.php?historial`): todos los cobros con filtros por periodo (hoy, 7 días, 30 días, todo) y estado.
 - **Descargar para Excel**: `index.php?exportar=deudas|cobros|pagos` baja un CSV en UTF-8 con BOM. Las celdas que empiezan con
   `= + - @` se escriben con `'` adelante para que Excel no las tome como fórmulas.
+- **Editar deuda** (`index.php?editar=...`): cambia cliente, concepto y monto. El saldo se mueve lo mismo que el monto, y el monto
+  no puede quedar por debajo de lo ya pagado más lo apartado en un cobro vigente. El cambio queda en la bitácora (`deuda_editada`). No necesita cambios en la base.
+- **Recordatorios** (`index.php?recordatorios`, o "Recordar a todos" en el tablero): un renglón por cliente con saldo y su mensaje de WhatsApp listo.
+  Los enviados se marcan con ✓ solo en ese dispositivo (localStorage, por día).
+
+## Herramientas para Claude (MCP)
+Además de registrar, consultar, preparar y confirmar cobros:
+- `resumen_del_dia` (solo lectura): cobrado hoy con cada pago, cuánto deben, quién debe más y cobros abiertos, con un texto listo para contestar.
+- `historial_cliente` (solo lectura): deudas y pagos de un cliente, con enlace a cada comprobante. Acepta parte del nombre.
+- `cobros_pendientes` (solo lectura): cobros preparados sin confirmar y pendientes con QR o link vigente.
+- `cancelar_cobro`: en modo simulado cancela; en modo real solo devuelve `cancelar_url` y la persona confirma en la pantalla.
 
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).

@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/conexion/Conexion.php';
 require_once __DIR__ . '/datos/RepositorioSql.php';
 require __DIR__ . '/tools.php';
+require __DIR__ . '/web.php';
 require __DIR__ . '/tablero.php';
 require __DIR__ . '/reportes.php';
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
@@ -168,6 +169,18 @@ try {
     $ok(cobradoPorDia($dos)['total_centavos'] === PRUEBA_CENTAVOS + 1500 && count(cobradoPorDia($dos)['dias']) === 7, 'grafica: cobrado de los 7 dias');
     $f = fichaCliente($dos, 'ZETA');
     $ok($f && count($f['deudas']) === 3 && $f['pagado_centavos'] === 1500 && $f['debe_centavos'] === 7500 && fichaCliente($uno, 'Zeta') === null, 'ficha del cliente solo de su negocio');
+    // Editar deuda, resumen del dia, cobros abiertos y recordatorios
+    $ok(editarDeuda($dos, $z, 'Zeta', 'efectivo editado', 3000) === true && (int)$dos->saldo($z) === 1500 && (int)$dos->resumenDeuda($z)['monto_centavos'] === 3000, 'editarDeuda mueve el saldo lo mismo que el monto');
+    try { editarDeuda($dos, $z, 'Zeta', 'x', 1000); $ok(false, 'editarDeuda no baja de lo pagado'); } catch (ErrorNegocio) { $ok(true, 'editarDeuda no baja de lo pagado'); }
+    try { editarDeuda($uno, $z, 'Otro', 'x', 5000); $ok(false, 'editarDeuda no toca deudas de otro negocio'); } catch (ErrorNegocio) { $ok(true, 'editarDeuda no toca deudas de otro negocio'); }
+    $ok(editarDeuda($dos, $z, 'Zeta', 'efectivo editado', 3000) === false, 'editarDeuda sin cambios no escribe');
+    $rd = resumenDelDia($dos);
+    $ok($rd['cobrado_hoy_centavos'] === PRUEBA_CENTAVOS + 1500 && $rd['pagos_hoy'] === 2 && str_starts_with($rd['resumen'], 'Hoy llevas'), 'resumenDelDia con lo cobrado hoy');
+    $ok(cobrosPorPagar($uno) === [] || !in_array('Zeta', array_column(cobrosPorPagar($uno), 'cliente'), true), 'cobrosPorPagar solo del negocio');
+    $hc = historialClienteAsistente($dos, 'zet');
+    $ok(($hc['cliente'] ?? '') === 'Zeta' && $hc['pagado_centavos'] === 1500, 'historial del cliente con parte del nombre');
+    $rs = recordatorios($dos, 'Mi tienda');
+    $ok(count(array_filter($rs, fn($r) => $r['cliente'] === 'Zeta')) === 1 && str_contains($rs[0]['mensaje'], 'Mi tienda'), 'recordatorios: un renglon por cliente');
 } catch (Throwable $e) {
     $ok(false, get_class($e) . ': ' . $e->getMessage());
 } finally {

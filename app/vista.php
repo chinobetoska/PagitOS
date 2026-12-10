@@ -13,11 +13,11 @@
 <body>
 <?php // Monto con signo y centavos atenuados; pesos() solo produce digitos, comas, punto y signo, asi que es HTML seguro.
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?historial"><?= icono('lista') ?>Historial</a><a href="index.php?claude" title="Conectar PagitOS con Claude"><?= icono('chispa') ?>Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?historial"><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"><?= icono('chispa') ?>Claude</a><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><p class="sim">Demo con datos ficticios: no se mueve dinero real</p>
 <?php elseif ($sim): ?><p class="sim">Modo simulado: no se mueve dinero real</p><?php endif ?>
-<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$cobro && !$efectivo && !$ficha && $historial === null; ?>
-<main<?= $esTablero ? ' class="ancho"' : ($ficha || $historial !== null ? ' class="medio"' : '') ?>>
+<?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$cobro && !$efectivo && !$ficha && $historial === null && !$editar && $recordar === null; ?>
+<main<?= $esTablero ? ' class="ancho"' : ($ficha || $historial !== null || $recordar !== null ? ' class="medio"' : '') ?>>
 <?php if ($aviso): ?><p class="aviso<?= $avisoError ? ' error' : ' cerrable' ?>" role="<?= $avisoError ? 'alert' : 'status' ?>" data-aviso><?= e($aviso) ?><?php if (!$avisoError): ?><button type="button" class="cerrar-aviso" data-cerrar-aviso aria-label="Cerrar aviso" hidden><?= icono('cerrar') ?></button><?php endif ?></p><?php endif ?>
 <?php if ($registro): ?>
   <section><h1>Registra tu negocio en 30 segundos</h1>
@@ -94,6 +94,37 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     <p>Se libera el saldo apartado. Si el cliente todavía paga el QR o el link, el pago sí se abonará.</p>
     <form method="post"><?= campo('cancelar_cobro', ['cobro_id' => $cancelar['codigo']]) ?><button class="peligro">Sí, cancelar cobro</button></form>
     <p class="acciones"><a class="volver" href="index.php?cobro=<?= e($cancelar['codigo']) ?>">No, volver</a></p>
+  </section>
+<?php elseif ($editar): ?>
+  <section class="centro editar-form">
+    <p class="icono-grande" aria-hidden="true"><?= icono('lapiz') ?></p>
+    <h1>Editar deuda</h1>
+    <form method="post"><?= campo('editar_deuda', ['deuda_id' => $editar['codigo']]) ?>
+      <label>Cliente<input name="cliente" maxlength="100" required value="<?= e($editar['cliente']) ?>"></label>
+      <label>Concepto<input name="concepto" maxlength="200" required value="<?= e($editar['concepto']) ?>"></label>
+      <label>Monto total<input name="monto" inputmode="decimal" required pattern="\s*\d{1,6}([.,]\d{1,2})?\s*" title="Solo números, con hasta 2 decimales. Ej. 80 o 80.50" value="<?= e(number_format($editar['monto_centavos'] / 100, 2, '.', '')) ?>"></label>
+      <?php if ($editar['minimo_centavos'] > 0): ?><p class="guia">Ya te pagaron <?= pesos($editar['monto_centavos'] - $editar['saldo_centavos']) ?><?= $editar['apartado_centavos'] > 0 ? ' y hay ' . pesos($editar['apartado_centavos']) . ' apartados en un cobro vigente' : '' ?>: el monto no puede ser menor a <?= pesos($editar['minimo_centavos']) ?>. El saldo se ajusta solo.</p><?php else: ?><p class="guia">El saldo se ajusta al nuevo monto. El cambio queda en la bitácora.</p><?php endif ?>
+      <button class="grande"><?= icono('check') ?>Guardar cambios</button>
+    </form>
+    <p class="acciones"><a class="volver" href="index.php?cliente=<?= e(rawurlencode($editar['cliente'])) ?>">← Volver</a></p>
+  </section>
+<?php elseif ($recordar !== null): ?>
+  <p class="migas"><a href="index.php"><?= icono('flecha') ?>Inicio</a></p>
+  <section class="recordatorios">
+    <h1>Recordatorios</h1>
+    <?php if (!$recordar): ?><p class="vacio">Nadie te debe. ¡Todo al corriente!</p><?php else: ?>
+    <div class="cifras-ficha">
+      <div class="debe"><small>Te deben</small><strong><?= pesos(array_sum(array_column($recordar, 'saldo_centavos'))) ?></strong></div>
+      <div><small>Clientes</small><strong><?= count($recordar) ?></strong><small>Enviados hoy: <span data-enviados>0</span></small></div>
+    </div>
+    <p class="guia">Toca cada botón para abrir WhatsApp con el mensaje listo y elige el contacto. Los ya enviados se marcan con ✓.</p>
+    <?php foreach ($recordar as $r): ?>
+      <div class="linea item recordatorio" data-recordatorio="<?= e(mb_strtolower($r['cliente'])) ?>">
+        <span><a href="index.php?cliente=<?= e(rawurlencode($r['cliente'])) ?>"><b><?= e($r['cliente']) ?></b></a> · <b><?= pesos($r['saldo_centavos']) ?></b><br><small><?= e(implode(', ', $r['conceptos'])) ?></small></span>
+        <a class="boton wa" href="<?= e(whatsapp($r['mensaje'])) ?>" target="_blank" rel="noopener" data-enviar><?= icono('whatsapp') ?><span>Enviar</span></a>
+      </div>
+    <?php endforeach ?>
+    <?php endif ?>
   </section>
 <?php elseif ($efectivo): ?>
   <section class="centro efectivo-form">
@@ -291,6 +322,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </div><div class="col col-der">
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
   <section data-cobranza><h2><?= e(FILTROS_COBRANZA[$filtro]) ?><?php if ($deudas): ?> <span class="total"><span data-total-n><?= count($deudas) ?></span> · <b><?= pesos(array_sum(array_map(fn($d) => (int)$d['saldo_centavos'], $deudas))) ?></b></span><?php endif ?></h2>
+  <?php if ($conteo['activas'] > 1): ?><p class="recordar-fila"><a class="recordar-todos" href="index.php?recordatorios"><?= icono('campana') ?>Recordar a todos por WhatsApp</a></p><?php endif ?>
   <form method="get" class="fila" role="search"><input type="search" name="q" placeholder="Buscar cliente" aria-label="Buscar cliente o concepto" value="<?= e($q) ?>" maxlength="100" data-buscar><?php if ($filtro !== 'activas'): ?><input type="hidden" name="f" value="<?= e($filtro) ?>"><?php endif ?><button><?= icono('buscar') ?><span>Buscar</span></button></form>
   <nav class="chips" aria-label="Filtrar por estado">
     <?php foreach (FILTROS_COBRANZA as $clave => $nombre): ?><a class="chip<?= $clave === $filtro ? ' activo' : '' ?>" href="index.php?<?= e(http_build_query(array_filter(['f' => $clave === 'activas' ? '' : $clave, 'q' => $q]))) ?>"<?= $clave === $filtro ? ' aria-current="true"' : '' ?>><?= e($nombre) ?> <small><?= (int)$conteo[$clave] ?></small></a><?php endforeach ?>

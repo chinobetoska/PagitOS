@@ -46,6 +46,10 @@ function definiciones(bool $simulado): array {
             'estado' => ['type' => 'string', 'enum' => ['con_saldo', 'liquidadas', 'todas'], 'default' => 'con_saldo'],
             'monto_minimo_centavos' => ['type' => 'integer', 'minimum' => 0, 'default' => 0],
         ], []),
+        $t('resumen_del_dia', 'SOLO LECTURA. Como va el negocio hoy: cuanto se cobro hoy (cada pago con cliente, monto, forma y hora), cuanto deben en total, quien debe mas y cuantos cobros esperan pago. Incluye un texto "resumen" listo para contestar.', [], []),
+        $t('historial_cliente', 'SOLO LECTURA. Historial de un cliente: cuanto debe, cuanto ha pagado, sus deudas y cada pago con forma y fecha. Acepta parte del nombre; si coincide con varios clientes devuelve la lista para preguntar cual.', ['cliente' => $s]),
+        $t('cobros_pendientes', 'SOLO LECTURA. Lista los cobros abiertos: preparados sin confirmar y pendientes con QR o link vigente.', [], []),
+        $t('cancelar_cobro', $simulado ? 'Cancela un cobro preparado o pendiente y libera el saldo apartado. Usar solo despues de que el usuario lo pida o confirme.' : 'No cancela directamente: devuelve el enlace para que el usuario confirme la cancelacion en la pantalla de PagitOS.', ['cobro_id' => $i]),
         $t('resumen_cobranza', 'SOLO LECTURA. Totales cobrados (pagado), apartados en cobros vigentes (pendiente), cobros preparados sin confirmar, saldo por cobrar y cobros recientes con enlace al comprobante.', [], []),
     ];
     if ($simulado) $lista[] = $t('simular_pago', 'SOLO PRUEBAS: marca un cobro pendiente como pagado.', ['cobro_id' => $i]);
@@ -68,7 +72,7 @@ function uuid4(): string {
 // AUDITORIA. Lista blanca: solo estas llaves y solo escalares llegan a la bitacora.
 // Nunca se guardan cuerpos crudos, cabeceras, firmas, secretos, api keys, qrString ni link_url.
 const LLAVES_AUDITORIA = ['transaccion_id', 'referencia', 'link_id', 'canal', 'tipo_evento', 'motivo', 'http',
-    'tardio', 'saldo_antes', 'abonado', 'excedente', 'vence', 'simulado', 'verificado', 'error'];
+    'tardio', 'saldo_antes', 'monto_antes', 'cliente_antes', 'concepto_antes', 'abonado', 'excedente', 'vence', 'simulado', 'verificado', 'error'];
 function sanearDetalle(array $meta): ?string {
     $limpio = [];
     foreach (LLAVES_AUDITORIA as $k) {
@@ -294,6 +298,31 @@ function pagoEfectivo(Repositorio $repo, int $deuda, int $centavos): int {
         return $id;
     });
 }
+// Editar una deuda: cliente, concepto y monto. El saldo se mueve lo mismo que el monto.
+// El monto nuevo no puede quedar por debajo de lo ya pagado ni de lo apartado en un QR o link vigente.
+function editarDeuda(Repositorio $repo, int $id, string $cliente, string $concepto, int $monto): bool {
+    $cliente = trim($cliente); $concepto = trim($concepto);
+    if ($cliente === '' || strlen($cliente) > 100) throw new ErrorNegocio('Escribe el nombre del cliente (máximo 100 caracteres)');
+    if ($concepto === '' || strlen($concepto) > 200) throw new ErrorNegocio('Escribe el concepto (máximo 200 caracteres)');
+    if ($monto < 1 || $monto > 100000000) throw new ErrorNegocio('Escribe un monto mayor a cero');
+    liberarCobrosExpirados($repo, $id);
+    return $repo->transaccion(function () use ($repo, $id, $cliente, $concepto, $monto) {
+        $saldo = $repo->saldo($id, true) ?? throw new ErrorNegocio('Deuda no encontrada');
+        $d = $repo->resumenDeuda($id) ?? throw new ErrorNegocio('Deuda no encontrada');
+        $antes = (int)$d['monto_centavos'];
+        if ($d['cliente'] === $cliente && $d['concepto'] === $concepto && $antes === $monto) return false;
+        $pagado = $antes - $saldo;
+        $apartado = $repo->pendiente($id);
+        $nuevoSaldo = $saldo + ($monto - $antes);
+        if ($monto < $pagado + $apartado) throw new ErrorNegocio($apartado > 0
+            ? 'El monto no puede ser menor a $' . number_format(($pagado + $apartado) / 100, 2) . ' (ya pagado más lo apartado en un cobro vigente).'
+            : 'El monto no puede ser menor a lo que ya te pagaron: $' . number_format($pagado / 100, 2) . '.');
+        $repo->editarDeuda($id, $cliente, $concepto, $monto, $nuevoSaldo);
+        auditar($repo, 'deuda_editada', null, $id, null, null, $monto, ['monto_antes' => $antes, 'saldo_antes' => $saldo,
+            'cliente_antes' => $d['cliente'] !== $cliente ? $d['cliente'] : null, 'concepto_antes' => $d['concepto'] !== $concepto ? $d['concepto'] : null]);
+        return true;
+    });
+}
 // Forma de pago a partir del id de transaccion guardado: efectivo, simulado (pruebas) o pey (CoDi o link)
 function formaDePago(?string $tx): string {
     $tx = (string)$tx;
@@ -420,6 +449,25 @@ function ejecutar(Repositorio $repo, bool $simulado, string $nombre, array $a, ?
 
         case 'resumen_cobranza':
             return resumenCobranza($repo);
+
+        case 'resumen_del_dia':
+            return resumenDelDia($repo);
+
+        case 'historial_cliente':
+            return historialClienteAsistente($repo, texto($a, 'cliente', 100));
+
+        case 'cobros_pendientes':
+            $l = cobrosPorPagar($repo);
+            return ['total' => count($l), 'cobros' => $l];
+
+        case 'cancelar_cobro':
+            $id = entero($a, 'cobro_id');
+            $c = cobro($repo, $id);
+            if (!in_array($c['estado'], ['preparado', 'pendiente'], true)) throw new ErrorNegocio('Este cobro ya no se puede cancelar (estado: ' . estadoVisible($c)[0] . ')');
+            if (!$simulado) return ['cobro_id' => $id, 'cliente' => $c['cliente'], 'monto_centavos' => (int)$c['monto_centavos'], 'cancelado' => false,
+                'siguiente' => 'Pide al usuario abrir cancelar_url para confirmar la cancelacion en PagitOS. No digas que ya se cancelo.'];
+            cancelarCobro($repo, $id);
+            return cobro($repo, $id) + ['cancelado' => true];
     }
     throw new ErrorNegocio('Herramienta desconocida');
 }

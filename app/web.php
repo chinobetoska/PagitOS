@@ -90,6 +90,8 @@ function icono(string $n): string {
         'reloj'   => '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
         'check'   => '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
         'billete' => '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+        'lapiz'   => '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+        'campana' => '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
         'lista'   => '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
         'descargar'=> '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>',
         'usuario' => '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',

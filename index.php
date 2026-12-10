@@ -114,7 +114,7 @@ $claude = $dentro && isset($_GET['claude']);
 $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
-$borrar = null; $cancelar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
+$borrar = null; $cancelar = null; $editar = null; $recordar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
 $periodo = '7'; $estadoHist = '';
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
 $q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
@@ -176,6 +176,10 @@ if ($dentro) {
             if ($demo) { $_SESSION['aviso'] = 'Ese enlace es de tu negocio real. Sal del demo e inicia sesión para confirmarlo.'; ir(); }
             $c = cobro($repo, idDeCodigo('aprobar', $str($_GET, 'aprobar'), $llave));
             [$etiqueta] = estadoVisible($c);
+            if ($str($_GET, 'para') === 'cancelar' && in_array($c['estado'], ['preparado', 'pendiente'], true)) {
+                $_SESSION['aviso'] = 'El asistente pidió cancelar este cobro. Revisa y confirma.';
+                ir('?cancelar=' . codigoCobro((int)$c['cobro_id'], $llave));
+            }
             $_SESSION['aviso'] = $c['estado'] === 'preparado'
                 ? 'Cobro preparado por el asistente. Revisa cliente y monto y confírmalo.'
                 : 'Este cobro ya no está por confirmar. Estado actual: ' . $etiqueta . '.';
@@ -196,6 +200,11 @@ if ($dentro) {
                 $id = pagoEfectivo($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), centavos($str($_POST, 'monto')));
                 $_SESSION['aviso'] = 'Pago en efectivo registrado. Ya puedes mandar el comprobante.';
                 ir('?cobro=' . codigoCobro($id, $llave));
+            }
+            if ($accion === 'editar_deuda') {
+                $cambio = editarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), $str($_POST, 'cliente'), $str($_POST, 'concepto'), centavos($str($_POST, 'monto')));
+                $_SESSION['aviso'] = $cambio ? 'Deuda actualizada' : 'No hubo cambios';
+                ir('?cliente=' . rawurlencode(trim($str($_POST, 'cliente'))));
             }
             if ($accion === 'borrar_deuda') {
                 borrarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave));
@@ -245,6 +254,14 @@ if ($dentro) {
             $historial = historial($repo, $periodo, $estadoHist);
             foreach ($historial['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
             unset($c);
+        } elseif (isset($_GET['editar'])) {
+            liberarCobrosExpirados($repo);
+            $editar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'editar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $editar['codigo'] = codigoDe('deuda', (int)$editar['deuda_id'], $llave);
+            $editar['apartado_centavos'] = $repo->pendiente((int)$editar['deuda_id']);
+            $editar['minimo_centavos'] = (int)$editar['monto_centavos'] - (int)$editar['saldo_centavos'] + $editar['apartado_centavos'];
+        } elseif (isset($_GET['recordatorios'])) {
+            $recordar = recordatorios($repo, $negocio);
         } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
@@ -289,6 +306,7 @@ if ($dentro) {
         $_SESSION['error'] = true;
         // Si falla "Nueva deuda" (monto mal escrito, etc.) se conserva lo que el usuario ya escribio
         if ($accion === 'registrar') $_SESSION['borrador'] = ['cliente' => substr($str($_POST, 'cliente'), 0, 100), 'concepto' => substr($str($_POST, 'concepto'), 0, 200), 'monto' => substr($str($_POST, 'monto'), 0, 12)];
+        if ($accion === 'editar_deuda' && esCodigo($str($_POST, 'deuda_id'))) ir('?editar=' . $str($_POST, 'deuda_id'));
         ir($post && esCodigo($str($_POST, 'cobro_id')) ? '?cobro=' . $str($_POST, 'cobro_id') : '');
     } catch (Throwable $x) {
         error_log($x->getMessage());
