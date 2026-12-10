@@ -50,6 +50,21 @@
     }
     pintarBarra();
 
+    // Onda al tocar botones, filtros y "Volver"
+    if (!quieto) document.addEventListener('pointerdown', function (ev) {
+      var el = ev.target.closest('button, a.boton, a.boton-sec, .chip, .migas a');
+      if (!el || el.classList.contains('subir') || el.disabled) return;
+      var r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+      var o = document.createElement('span');
+      o.className = 'onda';
+      o.style.width = o.style.height = d + 'px';
+      o.style.left = (ev.clientX - r.left - d / 2) + 'px';
+      o.style.top = (ev.clientY - r.top - d / 2) + 'px';
+      el.classList.add('con-onda');
+      el.appendChild(o);
+      setTimeout(function () { o.remove(); }, 600);
+    });
+
     // Encabezado compacto al bajar y botón "subir"
     var subir = document.createElement('button');
     subir.type = 'button'; subir.className = 'subir noimprimir'; subir.setAttribute('aria-label', 'Subir al inicio de la página');
