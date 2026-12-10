@@ -40,10 +40,11 @@ con un webhook firmado y PagitOS registra el pago solo: si el aviso llega dos ve
 confirma: yo los apruebo en la pantalla de PagitOS."
 
 ## Escena 5 · Lo demás, rápido (20 s)
-**En pantalla, cortes de 3 segundos:** pago en efectivo con comprobante · ficha de un cliente · Recordatorios
-("Recordar a todos") · Historial y descarga para Excel · modo oscuro · instalar como app.
-**Di:** "También registra pagos en efectivo, manda recordatorios a todos por WhatsApp, guarda el historial y
-lo baja a Excel. Cada negocio tiene su cuenta y solo ve lo suyo."
+**En pantalla, cortes de 3 segundos:** el estado de cuenta que recibe el cliente (desde la ficha: "Ver lo que ve el cliente")
+y su botón "Pagar con CoDi" · pago en efectivo con comprobante · Recordatorios ("Recordar a todos") · Historial y
+descarga para Excel · modo oscuro · instalar como app.
+**Di:** "Al cliente le llega una liga con su cuenta y paga él solo con CoDi. También registra pagos en efectivo,
+manda recordatorios a todos por WhatsApp, guarda el historial y lo baja a Excel. Cada negocio solo ve lo suyo."
 
 ## Escena 6 · Cierre (10 s)
 **En pantalla:** el tablero con la deuda en $0 y el comprobante.

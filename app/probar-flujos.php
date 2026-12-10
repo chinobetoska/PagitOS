@@ -432,6 +432,46 @@ try {
     $ok($fila('SELECT telefono, vence FROM deudas WHERE id = ?', [$r['deuda_id'] ?? 0]) == ['telefono' => '5512345678', 'vence' => '2030-01-15'], 'MCP registrar_deuda con telefono y fecha limite');
     $ok(str_contains($herr($mcp($mcpFijo, 'tools/call', ['name' => 'texto_recordatorio', 'arguments' => ['cliente' => 'Con tel']]))['whatsapp_url'] ?? '', 'wa.me/525512345678'), 'MCP texto_recordatorio abre el chat directo si hay telefono');
 
+    // Estado de cuenta publico (liga firmada que el negocio manda por WhatsApp)
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'historial_cliente', 'arguments' => ['cliente' => 'carmen']]));
+    $cu = $r['estado_cuenta_url'] ?? '';
+    $ok(str_starts_with($cu, 'https://pagitos.prueba/cuenta.php?c=1.'), 'MCP historial_cliente da la liga del estado de cuenta');
+    $ok(str_contains($herr($mcp($mcpFijo, 'tools/call', ['name' => 'texto_recordatorio', 'arguments' => ['cliente' => 'carmen']]))['mensaje'] ?? '', 'https://pagitos.prueba/cuenta.php?c='), 'el recordatorio incluye la liga del estado de cuenta');
+    $rutaCu = substr($cu, strlen('https://pagitos.prueba'));
+    $x = http('GET', $base . $rutaCu);
+    $ok($x['http'] === 200 && str_contains($x['cuerpo'], 'Hola, Señora Carmen') && str_contains($x['cuerpo'], '$110.00') && !str_contains($x['cuerpo'], 'Por MCP') && !str_contains($x['cuerpo'], 'name="csrf"'), 'estado de cuenta abre sin sesion y solo con lo de ese cliente');
+    $ok(str_contains($x['cab'], "form-action 'self'") && str_contains($x['cab'], 'noindex'), 'estado de cuenta con CSP y sin indexar');
+    $falsa = http('GET', $base . preg_replace('/\.[0-9a-f]{32}/', '.' . str_repeat('0', 32), $rutaCu));
+    $ok($falsa['http'] === 404 && !str_contains($falsa['cuerpo'], 'Carmen'), 'estado de cuenta con firma alterada: 404');
+    $ok(http('GET', $base . preg_replace('/c=1\./', 'c=2.', $rutaCu))['http'] === 404, 'la liga no sirve para otro negocio');
+    preg_match('/name="deuda" value="([^"]+)"/', $x['cuerpo'], $m);
+    $antes = count(file("$tmp/pey.log"));
+    $p1 = http('POST', $base . $rutaCu, ['deuda' => $m[1] ?? '']);
+    $ok($p1['http'] === 303 && str_contains($p1['ir'], '&pago=') && count(file("$tmp/pey.log")) > $antes, 'el cliente genera su cobro CoDi desde su estado de cuenta');
+    $vista = http('GET', $base . '/' . $p1['ir']);
+    $ok(str_contains($vista['cuerpo'], 'data-qr=') && str_contains($vista['cuerpo'], 'Pagar desde mi banco'), 'el estado de cuenta muestra el QR y el link de pago');
+    $antes = count(file("$tmp/pey.log"));
+    $p2 = http('POST', $base . $rutaCu, ['deuda' => $m[1] ?? '']);
+    $ok($p2['ir'] === $p1['ir'] && count(file("$tmp/pey.log")) === $antes, 'tocar Pagar otra vez reusa el mismo cobro sin llamar a pey');
+    $nCobros = (int)$fila('SELECT COUNT(*) AS n FROM cobros')['n'];
+    $otra = http('POST', $base . $rutaCu, ['deuda' => $deudaMcp . "." . substr(hash_hmac("sha256", "deuda:$deudaMcp", $appKey), 0, 32)]);
+    $ok($otra['ir'] === '' && str_contains($otra['cuerpo'], 'No se pudo generar ese cobro') && (int)$fila('SELECT COUNT(*) AS n FROM cobros')['n'] === $nCobros, 'no se puede cobrar la deuda de otro cliente desde la liga');
+    $cobroCu = idDe(preg_match('/pago=([^&]+)/', $p1['ir'], $mm) ? rawurldecode($mm[1]) : '');
+    $beto->post('cancelar_cobro', ['cobro_id' => $cobroCu . "." . substr(hash_hmac("sha256", "cobro:$cobroCu", $appKey), 0, 32)]);
+    $ok($fila('SELECT estado FROM cobros WHERE id = ?', [$cobroCu])['estado'] === 'cancelado', 'el negocio puede cancelar el cobro que generó el cliente');
+
+    // Pago en efectivo y editar deuda desde Claude
+    $nombres = array_column($mcp($mcpFijo, 'tools/list')['result']['tools'] ?? [], 'name');
+    $ok(!array_diff(['registrar_pago_efectivo', 'editar_deuda'], $nombres), 'MCP lista registrar_pago_efectivo y editar_deuda');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'registrar_pago_efectivo', 'arguments' => ['deuda_id' => $deudaMcp, 'monto_centavos' => 1000]]));
+    $ok(($r['saldo_centavos'] ?? 0) === 3000 && ($r['forma'] ?? '') === 'efectivo' && str_contains($r['recibo_url'] ?? '', 'recibo.php'), 'MCP registrar_pago_efectivo descuenta y da comprobante');
+    $ok(($mcp($mcpFijo, 'tools/call', ['name' => 'registrar_pago_efectivo', 'arguments' => ['deuda_id' => $deudaMcp, 'monto_centavos' => 999999]])['result']['isError'] ?? false) === true, 'MCP efectivo no deja pagar de mas');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'editar_deuda', 'arguments' => ['deuda_id' => $deudaMcp, 'concepto' => 'Refrescos y hielo', 'monto_centavos' => 5000]]));
+    $ok(($r['cambio'] ?? false) === true && $fila('SELECT concepto, monto_centavos AS m, saldo_centavos AS s, cliente FROM deudas WHERE id = ?', [$deudaMcp]) == ['concepto' => 'Refrescos y hielo', 'm' => 5000, 's' => 4000, 'cliente' => 'Por MCP'], 'MCP editar_deuda cambia solo lo que se manda y ajusta el saldo');
+    $ok(($mcp($mcpFijo, 'tools/call', ['name' => 'editar_deuda', 'arguments' => ['deuda_id' => $deudaMcp, 'monto_centavos' => 500]])['result']['isError'] ?? false) === true, 'MCP editar_deuda no deja el monto debajo de lo pagado');
+    $r = $herr($mcp($mcpFijo, 'tools/call', ['name' => 'editar_deuda', 'arguments' => ['deuda_id' => $deudaMcp, 'vence' => '2031-02-03']]));
+    $ok($fila('SELECT vence FROM deudas WHERE id = ?', [$deudaMcp])['vence'] === '2031-02-03', 'MCP editar_deuda cambia la fecha limite');
+
     // Token MCP de Ana: solo ve lo suyo
     $r = $ana->post('token_crear', ['nombre' => 'Claude Code']);
     preg_match('/(pgt_[0-9a-f]{48})/', $r['cuerpo'], $m);

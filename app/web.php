@@ -129,3 +129,32 @@ function icono(string $n): string {
 function iconoEstado(string $clase): string {
     return icono(['pagado' => 'check', 'pendiente' => 'reloj', 'preparado' => 'reloj'][$clase] ?? 'cerrar');
 }
+
+// ESTADO DE CUENTA PUBLICO de un cliente: liga firmada que se manda por WhatsApp.
+// El codigo lleva negocio + nombre (en minusculas) y una firma; incluye el demo para que no sirva en otra base.
+// Si se cambia el nombre del cliente, la liga anterior deja de servir (hay que mandar la nueva).
+function tipoCuenta(?string $demo): string { return $demo ? "cuenta:$demo" : 'cuenta'; }
+function firmaCuenta(string $tipo, int $negocio, string $nombre, string $llave): string {
+    if ($llave === '') throw new RuntimeException('Falta APP_KEY en el .env');
+    return substr(hash_hmac('sha256', "$tipo:$negocio:$nombre", $llave), 0, 32);
+}
+function codigoCuenta(array $cfg, int $negocio, string $cliente, ?string $demo): string {
+    $nombre = mb_strtolower(trim($cliente));
+    return $negocio . '.' . rtrim(strtr(base64_encode($nombre), '+/', '-_'), '=') . '.' . firmaCuenta(tipoCuenta($demo), $negocio, $nombre, (string)($cfg['app_key'] ?? ''));
+}
+// Devuelve [negocio, nombre en minusculas] o lanza 'No encontrado'
+function cuentaDeCodigo(array $cfg, string $codigo, ?string $demo): array {
+    $p = explode('.', $codigo);
+    if (count($p) !== 3 || !ctype_digit($p[0]) || strlen($p[1]) > 600) throw new ErrorNegocio('No encontrado');
+    $nombre = base64_decode(strtr($p[1], '-_', '+/'), true);
+    if ($nombre === false || $nombre === '' || !mb_check_encoding($nombre, 'UTF-8')) throw new ErrorNegocio('No encontrado');
+    if (!hash_equals(firmaCuenta(tipoCuenta($demo), (int)$p[0], $nombre, (string)($cfg['app_key'] ?? '')), $p[2])) throw new ErrorNegocio('No encontrado');
+    return [(int)$p[0], $nombre];
+}
+function urlCuenta(array $cfg, int $negocio, string $cliente, ?string $demo): string {
+    return urlBase($cfg) . '/cuenta.php?c=' . rawurlencode(codigoCuenta($cfg, $negocio, $cliente, $demo)) . ($demo ? '&d=' . $demo : '');
+}
+function mensajeCuenta(string $cliente, int $saldo, string $negocio, string $url): string {
+    return 'Hola ' . $cliente . ', aquí puedes ver tu cuenta' . ($negocio !== '' ? ' en ' . $negocio : '')
+        . ($saldo > 0 ? ' (saldo: ' . pesos($saldo) . ') y pagar con CoDi desde la app de tu banco, sin comisión' : '') . ': ' . $url;
+}

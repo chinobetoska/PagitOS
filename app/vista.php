@@ -198,7 +198,9 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <div class="pagado"><small>Ha pagado</small><strong><?= pesos($ficha['pagado_centavos']) ?></strong><small><?= count($ficha['pagos']) ?> pago<?= count($ficha['pagos']) === 1 ? '' : 's' ?></small></div>
     </div>
     <?php if ($ficha['telefono']): ?><p class="tel-ficha"><a href="tel:<?= e($ficha['telefono']) ?>"><?= icono('telefono') ?><?= e(telefonoBonito($ficha['telefono'])) ?></a></p><?php endif ?>
-    <?php if ($ficha['debe_centavos'] > 0): ?><a class="boton wa" href="<?= e(whatsapp(mensajeRecordatorio($ficha['cliente'], (int)$ficha['debe_centavos'], $negocio, array_column(array_filter($ficha['deudas'], fn($x) => $x['saldo_centavos'] > 0), 'concepto'), $ficha['vence']), $ficha['telefono'])) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Recordar saldo por WhatsApp</a><?php endif ?>
+    <?php if ($ficha['debe_centavos'] > 0): ?><a class="boton wa" href="<?= e(whatsapp(mensajeRecordatorio($ficha['cliente'], (int)$ficha['debe_centavos'], $negocio, array_column(array_filter($ficha['deudas'], fn($x) => $x['saldo_centavos'] > 0), 'concepto'), $ficha['vence'], $ficha['cuenta_url']), $ficha['telefono'])) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Recordar saldo por WhatsApp</a>
+    <?php else: ?><a class="boton wa" href="<?= e(whatsapp(mensajeCuenta($ficha['cliente'], 0, $negocio, $ficha['cuenta_url']), $ficha['telefono'])) ?>" target="_blank" rel="noopener"><?= icono('whatsapp') ?>Enviar estado de cuenta</a><?php endif ?>
+    <p class="cuenta-liga"><a href="<?= e($ficha['cuenta_url']) ?>" target="_blank" rel="noopener"><?= icono('usuario') ?>Ver lo que ve el cliente</a> <button type="button" class="sec chico" data-copiar="<?= e($ficha['cuenta_url']) ?>" data-copiar-que="el enlace del estado de cuenta">Copiar enlace</button></p>
   </section>
   <section data-cobranza><h2>Deudas</h2>
   <?php $sinNombre = true; foreach ($ficha['deudas'] as $d): ?>

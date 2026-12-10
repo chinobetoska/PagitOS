@@ -16,6 +16,8 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
   en 7 días y descarga para Excel (CSV).
 - Editar deudas, teléfono del cliente (WhatsApp directo) y fecha límite con aviso de "venció".
 - Recordatorio a todos los que deben: un mensaje de WhatsApp listo por cliente.
+- Estado de cuenta para el cliente: una liga firmada donde ve su saldo y sus pagos, y paga con CoDi él mismo.
+- Con Claude también se registran pagos en efectivo y se corrigen deudas.
 - Varios negocios, cada uno con su cuenta; cada uno ve solo sus deudas y cobros. Ajustes de nombre, correo y clave.
 - Se instala como app en el celular, funciona en modo oscuro y tiene página de "Sin conexión".
 - Accesibilidad revisada con axe (WCAG 2 A/AA) en modo claro y oscuro.
@@ -44,7 +46,7 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
 Pruebas automáticas (no tocan el `.env` ni pey): `php app/probar-flujos.php` recorre registro, cobro, webhooks
 válidos e inválidos, recibo, efectivo, reportes, ajustes, MCP y OAuth contra un pey falso. Pasan en SQLite y en
 MariaDB 10.11 (la base de Hostinger); `php app/probar-base.php` prueba la capa de datos y `php app/simulador.php`
-los casos borde del webhook.
+los casos borde del webhook. GitHub Actions corre todas en cada cambio, en SQLite y en MariaDB.
 
 ---
 
