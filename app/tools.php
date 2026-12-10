@@ -330,6 +330,23 @@ function pagoEfectivo(Repositorio $repo, int $deuda, int $centavos): int {
         return $id;
     });
 }
+// Anular un pago en efectivo capturado por error: el cobro queda cancelado, su pago se borra y el saldo regresa.
+// Solo pagos en efectivo: un pago CoDi es dinero real que ya llego y se devuelve en pey, no aqui.
+// Solo desde la pantalla (no desde Claude): quita un pago, lo decide la persona.
+function esEfectivo(array $c): bool { return str_starts_with((string)($c['referencia'] ?? ''), PREFIJO_EFECTIVO); }
+function anularEfectivo(Repositorio $repo, int $id): int {
+    $d = (int)cobro($repo, $id)['deuda_id'];
+    return $repo->transaccion(function () use ($repo, $id, $d) {
+        $antes = $repo->saldo($d, true) ?? throw new ErrorNegocio('Deuda no encontrada'); // bloquea deuda y luego cobro
+        $c = cobro($repo, $id, true);
+        if (!esEfectivo($c)) throw new ErrorNegocio('Solo se puede anular un pago en efectivo');
+        if ($c['estado'] !== 'pagado' || !$repo->cambiarEstado($id, 'pagado', 'cancelado')) throw new ErrorNegocio('Este pago ya fue anulado');
+        $repo->borrarPagos($id);
+        $repo->abonar($d, -(int)$c['monto_centavos']);
+        auditar($repo, 'pago_efectivo_anulado', $id, $d, 'pagado', 'cancelado', (int)$c['monto_centavos'], ['transaccion_id' => (string)$c['referencia'], 'saldo_antes' => $antes]);
+        return $d;
+    });
+}
 // Editar una deuda: cliente, concepto y monto. El saldo se mueve lo mismo que el monto.
 // El monto nuevo no puede quedar por debajo de lo ya pagado ni de lo apartado en un QR o link vigente.
 // $extras: ['telefono' => ?, 'vence' => ?] ya validados con extrasDe(); null = no se tocan.

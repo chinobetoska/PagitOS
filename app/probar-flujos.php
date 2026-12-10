@@ -61,7 +61,8 @@ if (preg_match("#^/(\\.well-known/|oauth/)#", $p)) { require ' . var_export($rai
 return false;');
 
 $env = "PAGITOS_ENV=" . escapeshellarg("$tmp/.env") . " PAGITOS_DEMO_DIR=" . escapeshellarg($tmp);
-$srv = proc_open("exec env $env php -S 127.0.0.1:$puerto -t " . escapeshellarg($raiz) . ' ' . escapeshellarg("$tmp/router.php"), [1 => ['file', "$tmp/srv.log", 'a'], 2 => ['file', "$tmp/srv.log", 'a']], $x);
+@mkdir("$tmp/ses");
+$srv = proc_open("exec env $env php -d session.save_path=" . escapeshellarg("$tmp/ses") . " -S 127.0.0.1:$puerto -t " . escapeshellarg($raiz) . ' ' . escapeshellarg("$tmp/router.php"), [1 => ['file', "$tmp/srv.log", 'a'], 2 => ['file', "$tmp/srv.log", 'a']], $x);
 $pey = proc_open("exec php -S 127.0.0.1:$puertoPey " . escapeshellarg("$tmp/pey.php"), [1 => ['file', "$tmp/pey-srv.log", 'a'], 2 => ['file', "$tmp/pey-srv.log", 'a']], $y);
 $limpiar = function () use ($srv, $pey, $tmp) {
     proc_terminate($srv); proc_terminate($pey);
@@ -328,6 +329,41 @@ try {
     $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Recordatorios') && str_contains($r['cuerpo'], 'wa.me/?text=') && str_contains($r['cuerpo'], rawurlencode('$110.00')) && str_contains($r['cuerpo'], 'Mandado grande') && !str_contains($r['cuerpo'], '<script>alert'), 'recordatorios: un mensaje de WhatsApp por cliente con su saldo');
     $ok(!str_contains($ana->get('?recordatorios')['cuerpo'], 'Carmen'), 'Ana no ve los recordatorios del negocio 1');
 
+    // ---------- Anular un pago en efectivo capturado por error ----------
+    $saldoCarmen = fn(): int => (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaCarmen])['s'];
+    $r = $beto->post('efectivo', ['deuda_id' => $efe, 'monto' => '10']);
+    $efe2 = codigoEn($r['post_ir'] ?? '');
+    preg_match('#(https?://[^"\s]+/recibo\.php\?c=[^"\s&]+)#', html_entity_decode($r['cuerpo']), $m);
+    $reciboEfe2 = str_replace('https://pagitos.prueba', $base, $m[1] ?? '');
+    $ok($saldoCarmen() === 10000 && codigoEn($r['cuerpo'], 'anular') === $efe2, 'el pago en efectivo ofrece anularlo');
+    $ok(codigoEn($beto->get('?cliente=' . rawurlencode('Señora Carmen'))['cuerpo'], 'anular') !== null, 'la ficha ofrece anular pagos en efectivo');
+    $ok(codigoEn($beto->get("?cobro=$cobro1")['cuerpo'], 'anular') === null, 'un pago CoDi no ofrece anular');
+    $ana->get("?anular=$efe2");
+    $r = $ana->post('anular_efectivo', ['cobro_id' => $efe2]);
+    $ok($saldoCarmen() === 10000 && $fila('SELECT estado FROM cobros WHERE id = ?', [idDe($efe2)])['estado'] === 'pagado', 'Ana no puede anular un pago ajeno');
+    $ok(str_contains($beto->get("?anular=$efe2")['cuerpo'], '¿Anular este pago en efectivo?'), 'pantalla para confirmar la anulacion');
+    $r = $beto->post('anular_efectivo', ['cobro_id' => $efe2]);
+    $pagosEfe2 = (int)$fila('SELECT COUNT(*) AS n FROM pagos WHERE cobro_id = ?', [idDe($efe2)])['n'];
+    $ok(str_contains(aviso($r['cuerpo']), 'anulado') && $saldoCarmen() === 11000 && $pagosEfe2 === 0 && $fila('SELECT estado FROM cobros WHERE id = ?', [idDe($efe2)])['estado'] === 'cancelado', 'anular regresa el saldo, borra el pago y cancela el cobro');
+    $ok((bool)$fila("SELECT id FROM bitacora WHERE evento = 'pago_efectivo_anulado' AND cobro_id = ?", [idDe($efe2)]), 'la anulacion queda en la bitacora');
+    $r = $beto->post('anular_efectivo', ['cobro_id' => $efe2]);
+    $ok(str_contains(aviso($r['cuerpo']), 'ya fue anulado') && $saldoCarmen() === 11000, 'no se puede anular dos veces');
+    $ok(str_contains($beto->get("?cobro=$efe2")['cuerpo'], 'fue anulado'), 'el cobro anulado lo dice');
+    $r = $beto->post('anular_efectivo', ['cobro_id' => $cobro1]);
+    $ok(str_contains(aviso($r['cuerpo']), 'Solo se puede anular un pago en efectivo'), 'un pago CoDi no se puede anular');
+    $ok(str_contains($reciboEfe2, 'recibo.php'), 'comprobante del pago en efectivo antes de anular');
+    $rr = http('GET', $reciboEfe2);
+    $ok($rr['http'] === 404 && str_contains($rr['cuerpo'], 'anulado'), 'el comprobante anulado ya no vale');
+
+    // ---------- Directorio de clientes ----------
+    $r = $beto->get('?clientes');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], '<h1>Clientes</h1>') && str_contains($r['cuerpo'], 'Señora Carmen') && str_contains($r['cuerpo'], 'Doña Lupe') && str_contains($r['cuerpo'], '?cliente=Se%C3%B1ora%20Carmen'), 'directorio de clientes con enlace a su ficha');
+    $ok(strpos($r['cuerpo'], 'Señora Carmen') < strpos($r['cuerpo'], 'Lalo') || !str_contains($r['cuerpo'], 'Lalo'), 'directorio: primero los que mas deben');
+    $r = $beto->get('?clientes=&q=carmen');
+    $ok(str_contains($r['cuerpo'], 'Señora Carmen') && !str_contains($r['cuerpo'], 'Doña Lupe'), 'directorio busca por nombre');
+    $ok(!str_contains($ana->get('?clientes')['cuerpo'], 'Carmen'), 'Ana no ve los clientes del negocio 1');
+    $ok(str_contains($beto->get()['cuerpo'], 'index.php?clientes'), 'el menu y el tablero llevan a Clientes');
+
     // ---------- Telefono y fecha limite (columnas opcionales) ----------
     $ok(str_contains($beto->get()['cuerpo'], 'name="telefono"'), 'nueva deuda ofrece telefono y fecha limite');
     $r = $beto->post('registrar', ['cliente' => 'Lalo', 'concepto' => 'Tortillas', 'monto' => '50', 'telefono' => '55 1234', 'vence' => '']);
@@ -545,6 +581,17 @@ try {
     $ok($ev === ['cobro_preparado', 'reserva_creada', 'qr_creado', 'link_creado', 'pago_recibido', 'webhook_duplicado'], 'bitacora del cobro completa y en orden');
     $ok(!str_contains(json_encode($j), 'qrString') && !str_contains(json_encode($j), $secreto), 'bitacora sin secretos ni QR');
     $ok(http('GET', "$base/index.php?bitacora=$cobro1", null, [], "$tmp/ana.txt")['http'] === 404, 'Ana no ve la bitacora del negocio 1');
+
+    // ---------- Sesion cerrada por inactividad ----------
+    $dormido = new Persona($base, "$tmp/dormido.txt");
+    $dormido->post('entrar', ['correo' => 'ana@prueba.mx', 'clave' => 'claveDeAna1']);
+    $ok(str_contains($dormido->get()['cuerpo'], 'Abarrotes Ana'), 'sesion abierta');
+    preg_match('/PHPSESSID\s+(\S+)/', (string)@file_get_contents("$tmp/dormido.txt"), $m);
+    $ses = "$tmp/ses/sess_" . ($m[1] ?? 'x');
+    $ok(is_file($ses), 'archivo de la sesion');
+    file_put_contents($ses, preg_replace('/visto\|i:\d+;/', 'visto|i:' . (time() - 9 * 3600) . ';', (string)@file_get_contents($ses)));
+    $r = $dormido->get();
+    $ok(str_contains(aviso($r['cuerpo']), 'inactividad') && !str_contains($r['cuerpo'], 'Abarrotes Ana'), 'tras 8 horas sin uso hay que volver a entrar');
 } catch (Throwable $e) {
     $fallas++;
     echo "FALLA excepcion: " . $e->getMessage() . ' en linea ' . $e->getLine() . "\n";

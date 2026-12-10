@@ -303,6 +303,10 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
     public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
         $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['telefono' => $telefono, 'vence' => $vence]]));
     }
+    public function borrarPagos(int $cobroId): void {
+        if (!$this->uno('cobros', $this->f(['_id' => $cobroId]))) return; // no es de este negocio
+        $this->escribir('pagos', fn($b) => $b->delete(['cobro_id' => $cobroId], ['limit' => 0]));
+    }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio
         $cobros = array_map(fn($c) => $c['_id'], $this->buscar('cobros', ['deuda_id' => $id], ['projection' => ['_id' => 1]]));

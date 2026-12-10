@@ -21,7 +21,16 @@ $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 // navegador no manda la cookie, se abre una sesion nueva y el dueno queda fuera. Los POST siguen protegidos
 // por el token csrf y Lax tampoco manda la cookie en POST desde otro sitio.
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+// Sesion por inactividad: si nadie usa PagitOS en ese tiempo (por ejemplo, un celular olvidado en el mostrador), hay que volver a entrar.
+const SESION_INACTIVA = 8 * 3600; // segundos
+ini_set('session.gc_maxlifetime', (string)SESION_INACTIVA);
 session_start();
+if (!empty($_SESSION['dentro']) && time() - (int)($_SESSION['visto'] ?? time()) > SESION_INACTIVA) {
+    $esDemo = isset($_SESSION['demo']);
+    session_unset(); session_regenerate_id(true);
+    $_SESSION['aviso'] = $esDemo ? 'Tu demo se cerró por inactividad. Abre uno nuevo.' : 'Tu sesión se cerró por inactividad. Entra de nuevo.';
+}
+$_SESSION['visto'] = time();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'");
@@ -116,7 +125,7 @@ $datosNegocio = null;
 $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
-$borrar = null; $cancelar = null; $editar = null; $recordar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
+$borrar = null; $cancelar = null; $anular = null; $clientes = null; $editar = null; $recordar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
 $periodo = '7'; $estadoHist = '';
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
 $q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
@@ -215,6 +224,12 @@ if ($dentro) {
                 $_SESSION['aviso'] = 'Pago en efectivo registrado. Ya puedes mandar el comprobante.';
                 ir('?cobro=' . codigoCobro($id, $llave));
             }
+            if ($accion === 'anular_efectivo') {
+                $d = anularEfectivo($repo, cobroDeCodigo($str($_POST, 'cobro_id'), $llave));
+                $_SESSION['aviso'] = 'Pago en efectivo anulado. El monto regresó al saldo de la deuda.';
+                $r = $repo->resumenDeuda($d);
+                ir($r ? '?cliente=' . rawurlencode((string)$r['cliente']) : '');
+            }
             if ($accion === 'editar_deuda') {
                 $cambio = editarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), $str($_POST, 'cliente'), $str($_POST, 'concepto'), centavos($str($_POST, 'monto')),
                     $repo->extras() && isset($_POST['telefono']) ? extrasDe(['telefono' => $str($_POST, 'telefono'), 'vence' => $str($_POST, 'vence')]) : null);
@@ -259,7 +274,7 @@ if ($dentro) {
             unset($d);
             foreach ($ficha['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
             unset($c);
-            foreach ($ficha['pagos'] as &$p) $p['recibo'] = urlRecibo($cfg, (int)$p['cobro_id'], $demo);
+            foreach ($ficha['pagos'] as &$p) { $p['recibo'] = urlRecibo($cfg, (int)$p['cobro_id'], $demo); $p['codigo'] = codigoCobro((int)$p['cobro_id'], $llave); }
             $ficha['cuenta_url'] = urlCuenta($cfg, $demo ? 1 : $negocioId, $ficha['cliente'], $demo);
             unset($p);
         } elseif (isset($_GET['historial'])) {
@@ -281,6 +296,14 @@ if ($dentro) {
         } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
+        } elseif (isset($_GET['anular'])) {
+            $anular = cobro($repo, cobroDeCodigo($str($_GET, 'anular'), $llave));
+            if (!esEfectivo($anular)) throw new ErrorNegocio('Solo se puede anular un pago en efectivo');
+            if ($anular['estado'] !== 'pagado') throw new ErrorNegocio('Este pago ya fue anulado');
+            $anular['codigo'] = codigoCobro((int)$anular['cobro_id'], $llave);
+        } elseif (isset($_GET['clientes'])) {
+            $q = substr(trim($str($_GET, 'q')), 0, 100);
+            $clientes = directorioClientes($repo, $q);
         } elseif (isset($_GET['cancelar'])) {
             $cancelar = cobro($repo, cobroDeCodigo($str($_GET, 'cancelar'), $llave));
             if (!in_array($cancelar['estado'], ['preparado', 'pendiente'], true)) throw new ErrorNegocio('Este cobro ya no se puede cancelar');

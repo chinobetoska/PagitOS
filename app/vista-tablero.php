@@ -37,6 +37,7 @@
         <li><a href="index.php?cliente=<?= e(rawurlencode($t['cliente'])) ?>"><?= e($t['cliente']) ?></a><?php if ($t['deudas'] > 1): ?> <small>(<?= (int)$t['deudas'] ?> deudas)</small><?php endif ?><strong><?= pesos($t['saldo_centavos']) ?></strong></li>
       <?php endforeach ?>
       </ol>
+      <p class="ver-todos"><a href="index.php?clientes">Ver todos los clientes</a></p>
     <?php else: ?><p class="vacio">Nadie te debe. ¡Todo cobrado!</p><?php endif ?>
   </section>
 <?php endif ?>

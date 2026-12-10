@@ -192,6 +192,10 @@ class RepositorioSql implements Repositorio {
     public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
         if ($this->extras()) $this->q('UPDATE deudas SET telefono = ?, vence = ? WHERE id = ?' . $this->n(), [$telefono, $vence, $id]);
     }
+    public function borrarPagos(int $cobroId): void {
+        if (!$this->cobro($cobroId)) return; // no es de este negocio
+        $this->q('DELETE FROM pagos WHERE cobro_id = ?', [$cobroId]);
+    }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio
         $this->q('DELETE FROM pagos WHERE cobro_id IN (SELECT id FROM cobros WHERE deuda_id = ?)', [$id]);
