@@ -10,6 +10,7 @@ require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/demo.php';
 require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
 require __DIR__ . '/app/tablero.php';
+require __DIR__ . '/app/reportes.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -113,7 +114,8 @@ $claude = $dentro && isset($_GET['claude']);
 $tokens = []; $tokenNuevo = null;
 
 $llave = (string)($cfg['app_key'] ?? '');
-$borrar = null; $cancelar = null;
+$borrar = null; $cancelar = null; $efectivo = null; $ficha = null; $historial = null; $grafica = null;
+$periodo = '7'; $estadoHist = '';
 $repo = null; $cobro = null; $deudas = []; $recientes = []; $fatal = null; $tablero = null;
 $q = ''; $filtro = 'activas'; $conteo = array_fill_keys(array_keys(FILTROS_COBRANZA), 0);
 $caso = null; // resultado del ultimo caso borde (solo demo), se muestra una sola vez
@@ -190,6 +192,11 @@ if ($dentro) {
                 $c = ejecutar($repo, $sim, 'preparar_cobro', ['deuda_id' => $n('deuda_id'), 'monto_centavos' => centavos($str($_POST, 'monto'))]);
                 ir('?cobro=' . codigoCobro((int)$c['cobro_id'], $llave));
             }
+            if ($accion === 'efectivo') {
+                $id = pagoEfectivo($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave), centavos($str($_POST, 'monto')));
+                $_SESSION['aviso'] = 'Pago en efectivo registrado. Ya puedes mandar el comprobante.';
+                ir('?cobro=' . codigoCobro($id, $llave));
+            }
             if ($accion === 'borrar_deuda') {
                 borrarDeuda($repo, idDeCodigo('deuda', $str($_POST, 'deuda_id'), $llave));
                 $_SESSION['aviso'] = 'Deuda borrada';
@@ -215,6 +222,29 @@ if ($dentro) {
         if ($claude) {
             if (!$demo) $tokens = $cuentas->tokens($negocioId);
             $tokenNuevo = $_SESSION['token_nuevo'] ?? null; unset($_SESSION['token_nuevo']);
+        } elseif (isset($_GET['exportar'])) {
+            exportarCsv($repo, $str($_GET, 'exportar'));
+        } elseif (isset($_GET['efectivo'])) {
+            $efectivo = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'efectivo'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
+            $efectivo['codigo'] = codigoDe('deuda', (int)$efectivo['deuda_id'], $llave);
+            $efectivo['disponible_centavos'] = max(disponible($repo, (int)$efectivo['deuda_id']), 0);
+            if ((int)$efectivo['saldo_centavos'] <= 0) throw new ErrorNegocio('Esta deuda ya está liquidada');
+        } elseif (isset($_GET['cliente'])) {
+            $ficha = fichaCliente($repo, $str($_GET, 'cliente')) ?? throw new ErrorNegocio('No encontramos a ese cliente');
+            foreach ($ficha['deudas'] as &$d) { $d['tipo'] = tipoDeuda($d); $d['codigo'] = codigoDe('deuda', (int)$d['deuda_id'], $llave); }
+            unset($d);
+            foreach ($ficha['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
+            unset($c);
+            foreach ($ficha['pagos'] as &$p) $p['recibo'] = urlRecibo($cfg, (int)$p['cobro_id'], $demo);
+            unset($p);
+        } elseif (isset($_GET['historial'])) {
+            $periodo = $str($_GET, 'p');
+            if (!isset(PERIODOS_HISTORIAL[$periodo])) $periodo = '7';
+            $estadoHist = $str($_GET, 'e');
+            if (!isset(ESTADOS_HISTORIAL[$estadoHist])) $estadoHist = '';
+            $historial = historial($repo, $periodo, $estadoHist);
+            foreach ($historial['cobros'] as &$c) $c['codigo'] = codigoCobro((int)$c['cobro_id'], $llave);
+            unset($c);
         } elseif (isset($_GET['borrar'])) {
             $borrar = $repo->resumenDeuda(idDeCodigo('deuda', $str($_GET, 'borrar'), $llave)) ?? throw new ErrorNegocio('Deuda no encontrada');
             $borrar['codigo'] = codigoDe('deuda', (int)$borrar['deuda_id'], $llave);
@@ -249,6 +279,7 @@ if ($dentro) {
             $deudas = array_values(array_filter($lista, fn(array $d): bool => $filtro === 'todas' || ($filtro === 'activas' ? $d['tipo'] !== 'liquidada' : $d['tipo'] === $filtro)));
             $recientes = $repo->cobrosRecientes();
             $tablero = tablero($repo);
+            $grafica = cobradoPorDia($repo, 7);
             foreach ($recientes as &$r) $r['codigo'] = codigoCobro((int)$r['cobro_id'], $llave);
             unset($r);
         }

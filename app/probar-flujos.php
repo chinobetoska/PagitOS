@@ -267,6 +267,47 @@ try {
     $ok($webhook(['type' => 'codi.qr.payment_received', 'amount' => 30, 'codiQrId' => 'idc' . idDe($cobro4), 'transactionId' => 'tx_tarde'])['http'] === 204
         && $fila('SELECT estado, pago_tardio FROM cobros WHERE id = ?', [idDe($cobro4)]) == ['estado' => 'pagado', 'pago_tardio' => 1], 'pago de QR vencido: se abona y queda tardio');
 
+    // ---------- Pago en efectivo, ficha del cliente, historial, grafica y CSV ----------
+    $antesPey = count(file("$tmp/pey.log"));
+    $beto->post('registrar', ['cliente' => 'Señora Carmen', 'concepto' => 'Mandado', 'monto' => '100']);
+    $deudaCarmen = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Señora Carmen'")['id'];
+    $r = $beto->get('?cliente=' . rawurlencode('señora CARMEN'));
+    $efe = codigoEn($r['cuerpo'], 'efectivo');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Debe ahora') && $efe && idDe($efe) === $deudaCarmen, 'ficha del cliente (sin importar mayusculas) con enlace a pago en efectivo');
+    $r = $beto->get("?efectivo=$efe");
+    $ok(str_contains($r['cuerpo'], 'Registrar pago en efectivo') && str_contains($r['cuerpo'], 'value="100.00"'), 'pantalla de pago en efectivo con el saldo');
+    $r = $beto->post('efectivo', ['deuda_id' => $efe, 'monto' => '150']);
+    $ok(str_contains(aviso($r['cuerpo']), 'supera') && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaCarmen])['s'] === 10000, 'efectivo no deja pagar mas que el saldo');
+    $r = $ana->post('efectivo', ['deuda_id' => $efe, 'monto' => '1']);
+    $ok(str_contains(aviso($r['cuerpo']), 'no encontrada') && (int)$fila('SELECT saldo_centavos AS s FROM deudas WHERE id = ?', [$deudaCarmen])['s'] === 10000, 'Ana no puede registrar efectivo en una deuda ajena');
+    $r = $beto->post('efectivo', ['deuda_id' => $efe, 'monto' => '40']);
+    $cobroEfe = codigoEn($r['post_ir'] ?? '');
+    $c = $fila('SELECT c.estado, d.saldo_centavos, p.transaccion_id, p.monto_centavos FROM cobros c JOIN deudas d ON d.id = c.deuda_id JOIN pagos p ON p.cobro_id = c.id WHERE c.id = ?', [idDe($cobroEfe)]);
+    $ok(str_contains(aviso($r['cuerpo']), 'efectivo registrado') && $c['estado'] === 'pagado' && (int)$c['saldo_centavos'] === 6000 && (int)$c['monto_centavos'] === 4000 && str_starts_with($c['transaccion_id'], 'EFE-'), 'pago en efectivo abona y queda pagado');
+    $ok(count(file("$tmp/pey.log")) === $antesPey, 'pago en efectivo no llama a pey');
+    preg_match('/href="([^"]*recibo\.php\?[^"]+)"/', $r['cuerpo'], $m);
+    $rr = http('GET', $base . '/' . ltrim(parse_url(html_entity_decode($m[1] ?? ''), PHP_URL_PATH) . '?' . parse_url(html_entity_decode($m[1] ?? ''), PHP_URL_QUERY), '/'));
+    $ok($rr['http'] === 200 && str_contains($rr['cuerpo'], 'Efectivo') && !str_contains($rr['cuerpo'], 'EFE-') && !str_contains($rr['cuerpo'], 'simulado'), 'comprobante de efectivo dice Efectivo, sin referencia ni aviso de prueba');
+    $r = $beto->get('?cliente=' . rawurlencode('Señora Carmen'));
+    $ok(str_contains($r['cuerpo'], 'Pagos recibidos') && str_contains($r['cuerpo'], '$40.00') && str_contains($r['cuerpo'], 'Efectivo'), 'la ficha muestra el pago en efectivo');
+    $r = $ana->get('?cliente=' . rawurlencode('Señora Carmen'));
+    $ok($r['http'] === 303 && !str_contains($r['cuerpo'], 'Mandado') && str_contains(aviso($ana->get()['cuerpo']), 'No encontramos'), 'Ana no ve la ficha de un cliente del negocio 1');
+    $r = $beto->get('?historial&p=todo');
+    $ok($r['http'] === 200 && str_contains($r['cuerpo'], 'Historial de cobros') && str_contains($r['cuerpo'], 'Señora Carmen') && str_contains($r['cuerpo'], 'Doña Lupe'), 'historial de cobros');
+    $r = $beto->get('?historial&p=todo&e=expirado');
+    $ok(!str_contains($r['cuerpo'], 'Señora Carmen'), 'historial filtra por estado');
+    $ok(!str_contains($ana->get('?historial&p=todo')['cuerpo'], 'Doña Lupe'), 'Ana no ve el historial del negocio 1');
+    $ok(str_contains($beto->get()['cuerpo'], 'Cobrado en los últimos 7 días'), 'grafica de 7 dias en el tablero');
+    $beto->post('registrar', ['cliente' => '=HYPERLINK("x")', 'concepto' => '+1', 'monto' => '5']);
+    $csv = http('GET', "$base/index.php?exportar=pagos", null, [], "$tmp/beto.txt");
+    $ok(str_contains($csv['cab'], 'text/csv') && str_contains($csv['cab'], 'pagitos-pagos-') && str_starts_with($csv['cuerpo'], "\xEF\xBB\xBF") && str_contains($csv['cuerpo'], 'Efectivo') && str_contains($csv['cuerpo'], 'tx_qr_1'), 'CSV de pagos para Excel (UTF-8 con BOM)');
+    $csv = http('GET', "$base/index.php?exportar=deudas", null, [], "$tmp/beto.txt")['cuerpo'];
+    $ok(str_contains($csv, "\"'=HYPERLINK(\"\"x\"\")\"") && str_contains($csv, "'+1") && !str_contains($csv, ',=HYPERLINK'), 'CSV no deja pasar formulas de Excel');
+    $ok(!str_contains(http('GET', "$base/index.php?exportar=cobros", null, [], "$tmp/ana.txt")['cuerpo'], 'Doña Lupe'), 'Ana no exporta datos del negocio 1');
+    $ok(http('GET', "$base/index.php?exportar=cobros")['http'] !== 200 || !str_contains(http('GET', "$base/index.php?exportar=cobros")['cuerpo'], 'Doña Lupe'), 'sin sesion no se exporta nada');
+    $beto->get('?exportar=nada');
+    $ok(str_contains(aviso($beto->get()['cuerpo']), 'no existe'), 'reporte desconocido: aviso');
+
     // ---------- Negocio simulado no llama a pey ----------
     $antes = count(file("$tmp/pey.log"));
     $r = $ana->post('registrar', ['cliente' => 'Cliente de Ana', 'concepto' => 'Fiado', 'monto' => '15']);

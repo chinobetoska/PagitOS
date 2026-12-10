@@ -303,6 +303,70 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         $this->escribir('deudas', fn($b) => $b->delete(['_id' => $id], ['limit' => 1]));
     }
 
+    // Historial y reportes. Mismos filtros y campos que en SQL; los cruces se hacen en PHP.
+    private static function limite(array $f, int $def): int { return max(1, min(5000, (int)($f['limite'] ?? $def))); }
+    // Deudas del negocio por nombre exacto (sin distinguir mayusculas): [id => deuda]
+    private function deudasDeCliente(string $cliente): array {
+        $r = [];
+        foreach ($this->buscar('deudas', $this->f(['cliente' => new Regex('^' . preg_quote($cliente) . '$', 'i')]), ['projection' => ['cliente' => 1, 'concepto' => 1]]) as $d) $r[(int)$d['_id']] = $d;
+        return $r;
+    }
+    private function deudasPorId(array $ids): array {
+        $r = [];
+        foreach ($ids ? $this->buscar('deudas', ['_id' => ['$in' => array_values(array_unique($ids))]], ['projection' => ['cliente' => 1, 'concepto' => 1]]) : [] as $d) $r[(int)$d['_id']] = $d;
+        return $r;
+    }
+    public function historialCobros(array $f = []): array {
+        $filtro = [];
+        if (!empty($f['desde'])) $filtro['creado'] = ['$gte' => (string)$f['desde']];
+        if (!empty($f['estado'])) $filtro['estado'] = (string)$f['estado'];
+        $ds = null;
+        if (isset($f['cliente']) && $f['cliente'] !== '') {
+            $ds = $this->deudasDeCliente((string)$f['cliente']);
+            if (!$ds) return [];
+            $filtro['deuda_id'] = ['$in' => array_keys($ds)];
+        }
+        $cs = $this->buscar('cobros', $this->f($filtro), ['sort' => ['creado' => -1, '_id' => -1], 'limit' => self::limite($f, 200), 'projection' => ['qr_imagen' => 0]]);
+        $ds ??= $this->deudasPorId(array_map(fn($c) => (int)$c['deuda_id'], $cs));
+        $pagos = [];
+        foreach ($this->pagosDe(array_map(fn($c) => (int)$c['_id'], $cs)) as $p) $pagos[(int)$p['cobro_id']][] = $p;
+        $r = [];
+        foreach ($cs as $c) {
+            $d = $ds[(int)$c['deuda_id']] ?? null;
+            if (!$d) continue;
+            $ps = $pagos[(int)$c['_id']] ?? [];
+            $r[] = ['cobro_id' => (int)$c['_id'], 'deuda_id' => (int)$c['deuda_id'], 'monto_centavos' => (int)$c['monto_centavos'], 'estado' => $c['estado'],
+                'expira' => $c['expira'] ?? null, 'link_url' => $c['link_url'] ?? null, 'link_id' => $c['link_id'] ?? null, 'referencia' => $c['referencia'] ?? null,
+                'pago_tardio' => (int)($c['pago_tardio'] ?? 0), 'creado' => $c['creado'] ?? null, 'cliente' => $d['cliente'], 'concepto' => $d['concepto'],
+                'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps)),
+                'pagado_en' => $ps ? max(array_column($ps, 'creado')) : null, 'transaccion' => $ps ? max(array_column($ps, 'transaccion_id')) : null];
+        }
+        return $r;
+    }
+    public function listarPagos(array $f = []): array {
+        // Los pagos no guardan negocio: primero los cobros del negocio (y del cliente, si se pide)
+        $filtroCobros = [];
+        if (isset($f['cliente']) && $f['cliente'] !== '') {
+            $ds = $this->deudasDeCliente((string)$f['cliente']);
+            if (!$ds) return [];
+            $filtroCobros['deuda_id'] = ['$in' => array_keys($ds)];
+        }
+        $cobros = [];
+        foreach ($this->buscar('cobros', $this->f($filtroCobros), ['projection' => ['deuda_id' => 1]]) as $c) $cobros[(int)$c['_id']] = (int)$c['deuda_id'];
+        if (!$cobros) return [];
+        $filtro = ['cobro_id' => ['$in' => array_keys($cobros)]] + (!empty($f['desde']) ? ['creado' => ['$gte' => (string)$f['desde']]] : []);
+        $ps = $this->buscar('pagos', $filtro, ['sort' => ['creado' => -1, '_id' => -1], 'limit' => self::limite($f, 500)]);
+        $ds = $this->deudasPorId(array_map(fn($p) => $cobros[(int)$p['cobro_id']], $ps));
+        $r = [];
+        foreach ($ps as $p) {
+            $d = $ds[$cobros[(int)$p['cobro_id']]] ?? null;
+            if (!$d) continue;
+            $r[] = ['pago_id' => (int)$p['_id'], 'cobro_id' => (int)$p['cobro_id'], 'deuda_id' => $cobros[(int)$p['cobro_id']], 'monto_centavos' => (int)$p['monto_centavos'],
+                'transaccion_id' => $p['transaccion_id'], 'creado' => $p['creado'] ?? null, 'cliente' => $d['cliente'], 'concepto' => $d['concepto']];
+        }
+        return $r;
+    }
+
     // Transacciones de MongoDB: requieren replica set (Atlas siempre lo es).
     // En un servidor suelto (standalone, solo pruebas locales) se ejecuta sin transaccion.
     // Totales del negocio para el tablero. Se suman en PHP: un negocio pequeno tiene pocas deudas abiertas.

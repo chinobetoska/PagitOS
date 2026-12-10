@@ -274,6 +274,35 @@ function borrarDeuda(Repositorio $repo, int $id): void {
     });
 }
 
+// Pago en efectivo: el cliente pago en mano. Queda como un cobro pagado con su pago, asi tiene folio y comprobante.
+// Solo abona lo que no esta apartado en un cobro vigente (QR o link): asi el cliente no puede pagar dos veces lo mismo.
+const PREFIJO_EFECTIVO = 'EFE-';
+function pagoEfectivo(Repositorio $repo, int $deuda, int $centavos): int {
+    if ($centavos < 1) throw new ErrorNegocio('Escribe un monto mayor a cero');
+    liberarCobrosExpirados($repo, $deuda);
+    return $repo->transaccion(function () use ($repo, $deuda, $centavos) {
+        $libre = disponible($repo, $deuda, true);
+        if ($centavos > $libre) throw new ErrorNegocio($libre > 0
+            ? 'El monto supera el saldo libre de $' . number_format($libre / 100, 2) . '. Si hay un QR o link vigente, cancélalo primero.'
+            : 'No hay saldo libre: todo está apartado en un cobro vigente. Cancélalo primero.');
+        $id = $repo->crearCobro($deuda, $centavos, uuid4());
+        $tx = PREFIJO_EFECTIVO . bin2hex(random_bytes(16)); // 36 caracteres: cabe en transaccion_id (40)
+        if (!$repo->cambiarEstado($id, 'preparado', 'pagado', $tx)) throw new ErrorNegocio('No se pudo registrar el pago, intenta de nuevo');
+        $repo->crearPago($id, $tx, $centavos);
+        $repo->abonar($deuda, $centavos);
+        auditar($repo, 'pago_efectivo', $id, $deuda, 'preparado', 'pagado', $centavos, ['transaccion_id' => $tx, 'canal' => 'efectivo', 'saldo_antes' => $libre]);
+        return $id;
+    });
+}
+// Forma de pago a partir del id de transaccion guardado: efectivo, simulado (pruebas) o pey (CoDi o link)
+function formaDePago(?string $tx): string {
+    $tx = (string)$tx;
+    if (str_starts_with($tx, PREFIJO_EFECTIVO)) return 'efectivo';
+    if (str_starts_with($tx, 'SIM-')) return 'simulado';
+    return $tx === '' ? '' : 'pey';
+}
+const FORMAS_DE_PAGO = ['efectivo' => 'Efectivo', 'simulado' => 'Simulado (prueba)', 'pey' => 'CoDi / transferencia (pey)', '' => ''];
+
 // Consulta de solo lectura: no prepara ni confirma nada.
 function buscarDeudas(Repositorio $repo, array $a): array {
     $cliente = isset($a['cliente']) && is_string($a['cliente']) ? trim($a['cliente']) : '';

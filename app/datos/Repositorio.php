@@ -31,4 +31,9 @@ interface Repositorio {
     public function transaccion(callable $fn): mixed;
     // Tablero del negocio: por cobrar, cobrado desde $desdeUtc ('Y-m-d H:i:s' UTC) y los clientes que mas deben.
     public function tablero(string $desdeUtc, int $top = 5): array;
+    // Historial y reportes (solo lectura). Filtros opcionales: desde (UTC 'Y-m-d H:i:s'), estado, cliente (nombre exacto, sin
+    // distinguir mayusculas) y limite. Cada cobro trae cliente, concepto, pagado_centavos, pagado_en y transaccion.
+    public function historialCobros(array $filtro = []): array;
+    // Pagos registrados (pey, simulados y en efectivo) con cliente y concepto. Filtros: desde, cliente y limite.
+    public function listarPagos(array $filtro = []): array;
 }

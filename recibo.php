@@ -34,7 +34,8 @@ try {
     http_response_code(500); $error = 'No se pudo consultar el comprobante, intenta más tarde.';
 }
 $negocio = $demo ? Demo::NEGOCIO : (string)(($r['negocio'] ?? '') ?: ($cfg['negocio'] ?? 'PagitOS'));
-$simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
+$forma = formaDePago($r['transaccion'] ?? null);
+$simulado = $demo || $forma === 'simulado';
 ?>
 <!doctype html>
 <html lang="es">
@@ -90,8 +91,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
         <dt>Fecha</dt><dd><?= e(fechaMx($r['pagado_en'])) ?></dd>
         <dt>Folio</dt><dd class="folio-num"><?= e($folio) ?></dd>
         <dt>Estado</dt><dd><?= $debe ? 'Abono parcial' : 'Liquidada' ?><?= $tardio ? ' · pago tardío' : '' ?></dd>
-        <dt>Forma de pago</dt><dd>CoDi / transferencia (pey)</dd>
-        <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
+        <dt>Forma de pago</dt><dd><?= e($forma === 'efectivo' ? 'Efectivo' : 'CoDi / transferencia (pey)') ?></dd>
+        <?php if (!$simulado && $forma === 'pey'): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
       </dl>
       <div class="acciones-recibo noimprimir">
         <button type="button" class="sec" data-copiar="<?= e($folio) ?>" data-copiar-que="el folio">Copiar folio</button>

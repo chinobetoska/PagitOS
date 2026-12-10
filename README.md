@@ -49,6 +49,16 @@ Para MySQL o PostgreSQL pásale una base vacía con las tablas: `php app/probar-
   (hoy todos los cobros reales usan la misma `PEY_API_KEY`).
 - Menu "Claude": URL del conector y tokens MCP del negocio (se muestran una vez; en la base solo queda su sha256).
 
+## Reportes y pagos en efectivo
+- **Ficha del cliente** (`index.php?cliente=Nombre`): sus deudas, lo que debe, lo que ha pagado, sus pagos con comprobante y sus cobros.
+- **Pago en efectivo**: en cada deuda, "Pago en efectivo" abona lo que el cliente pagó en mano. Queda como un cobro pagado
+  con folio y comprobante ("Forma de pago: Efectivo"). No llama a pey y no puede pasar del saldo libre (lo apartado en un QR o link vigente no cuenta).
+  El id de la transacción empieza con `EFE-`. No necesita cambios en la base.
+- **Gráfica**: cobrado por día en los últimos 7 días (hora del centro), dentro del resumen.
+- **Historial** (`index.php?historial`): todos los cobros con filtros por periodo (hoy, 7 días, 30 días, todo) y estado.
+- **Descargar para Excel**: `index.php?exportar=deudas|cobros|pagos` baja un CSV en UTF-8 con BOM. Las celdas que empiezan con
+  `= + - @` se escriben con `'` adelante para que Excel no las tome como fórmulas.
+
 ## Demo para jueces
 Boton "Probar demo" en la pantalla de entrada (`DEMO="true"`, apagado por defecto: el reglamento de la hackaton exige cobros reales, no simulados).
 Cada visitante recibe su propia base SQLite con una tiendita ficticia, siempre en modo simulado:

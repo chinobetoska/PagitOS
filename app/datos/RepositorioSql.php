@@ -189,6 +189,27 @@ class RepositorioSql implements Repositorio {
             'top' => array_map(fn($r) => ['cliente' => $r['cliente'], 'saldo_centavos' => (int)$r['total'], 'deudas' => (int)$r['deudas']], $lista),
         ];
     }
+    // Limite seguro para el historial y los reportes (CSV): de 1 a 5000 filas
+    private static function limite(array $f, int $def): int { return max(1, min(5000, (int)($f['limite'] ?? $def))); }
+    public function historialCobros(array $f = []): array {
+        $donde = ''; $p = [];
+        if (!empty($f['desde'])) { $donde .= ' AND c.creado >= ?'; $p[] = (string)$f['desde']; }
+        if (!empty($f['estado'])) { $donde .= ' AND c.estado = ?'; $p[] = (string)$f['estado']; }
+        if (isset($f['cliente']) && $f['cliente'] !== '') { $donde .= ' AND LOWER(d.cliente) = LOWER(?)'; $p[] = (string)$f['cliente']; }
+        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.expira, c.link_url, c.link_id, c.referencia, c.pago_tardio, c.creado,
+            d.cliente, d.concepto,
+            (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_centavos,
+            (SELECT MAX(p.creado) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_en,
+            (SELECT MAX(p.transaccion_id) FROM pagos p WHERE p.cobro_id = c.id) AS transaccion
+            FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE 1 = 1' . $donde . $this->n('c.') . ' ORDER BY c.creado DESC, c.id DESC LIMIT ' . self::limite($f, 200), $p)->fetchAll();
+    }
+    public function listarPagos(array $f = []): array {
+        $donde = ''; $p = [];
+        if (!empty($f['desde'])) { $donde .= ' AND p.creado >= ?'; $p[] = (string)$f['desde']; }
+        if (isset($f['cliente']) && $f['cliente'] !== '') { $donde .= ' AND LOWER(d.cliente) = LOWER(?)'; $p[] = (string)$f['cliente']; }
+        return $this->q('SELECT p.id AS pago_id, p.cobro_id, c.deuda_id, p.monto_centavos, p.transaccion_id, p.creado, d.cliente, d.concepto
+            FROM pagos p JOIN cobros c ON c.id = p.cobro_id JOIN deudas d ON d.id = c.deuda_id WHERE 1 = 1' . $donde . $this->n('c.') . ' ORDER BY p.creado DESC, p.id DESC LIMIT ' . self::limite($f, 500), $p)->fetchAll();
+    }
     // SQLite: BEGIN IMMEDIATE toma el candado de escritura al inicio y evita SQLITE_BUSY a medio camino.
     // MySQL/PostgreSQL: transaccion normal; las filas se bloquean con saldo(..., true) y cobro(..., true).
     public function transaccion(callable $fn): mixed {
