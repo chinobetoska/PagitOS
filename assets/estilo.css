@@ -982,3 +982,39 @@ button.chico{min-height:40px}
 .mas-acciones.arriba .menu-mas{top:auto;bottom:calc(100% + 6px)}
 .lista-clientes .linea,.lista-clientes .linea b,.lista-clientes .linea strong{color:var(--tinta)}
 .menu-mas a.editar{color:var(--tinta)}
+
+/* ===== Entrar con Google (11 dic) ===== */
+/* Boton segun las reglas de marca de Google: fondo claro, borde gris, "G" de color y texto oscuro */
+main a.boton.google{display:flex;align-items:center;justify-content:center;gap:12px;margin:4px 0 0;min-height:48px;padding:12px 16px;border-radius:12px;background:#fff;color:#1f1f1f;border:1px solid #747775;box-shadow:0 1px 2px rgba(15,23,42,.08);font-weight:600;text-decoration:none;transition:background-color .15s,box-shadow .15s,transform .15s}
+main a.boton.google:hover{background:#f4f7fb;box-shadow:0 4px 14px rgba(15,23,42,.12);transform:translateY(-1px)}
+main a.boton.google:active{transform:translateY(0);box-shadow:0 1px 2px rgba(15,23,42,.08)}
+main a.boton.google:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+.g-logo{flex:0 0 auto;width:20px;height:20px}
+.separador{display:flex;align-items:center;gap:12px;margin:18px 0 6px;color:var(--tinta-2,#4a5670);font-size:.85rem}
+.separador::before,.separador::after{content:"";flex:1;height:1px;background:currentColor;opacity:.25}
+.paso-google h1{margin-top:14px}
+.cuenta-google{display:flex;align-items:center;gap:12px;margin:0;padding:12px 14px;border-radius:12px;background:rgba(11,87,208,.06);border:1px solid rgba(11,87,208,.18)}
+.cuenta-google span{display:flex;flex-direction:column;min-width:0}
+.cuenta-google small{overflow-wrap:anywhere;color:var(--tinta-2,#4a5670)}
+.cuenta-google.apagado{background:transparent;border-style:dashed}
+.cuenta-google.apagado .g-logo{filter:grayscale(1);opacity:.6}
+.ajustes .cuenta-google{margin-bottom:16px}
+.cuenta-menu{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 10px;border-radius:10px;font-size:.85rem;opacity:.9}
+.cuenta-menu>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:26ch}
+.cuenta-menu .g-logo,.cuenta-menu .ico{width:16px;height:16px}
+@media (max-width:720px){.cuenta-menu{width:100%;padding:10px 12px}.cuenta-menu>span{max-width:none}}
+@media screen{:root[data-tema="oscuro"] main a.boton.google{background:#131314;color:#e3e3e3;border-color:#8e918f;box-shadow:none}:root[data-tema="oscuro"] main a.boton.google:hover{background:#1f2328}:root[data-tema="oscuro"] .cuenta-google{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.25)}}
+@media screen and (prefers-color-scheme:dark){:root:not([data-tema="claro"]) main a.boton.google{background:#131314;color:#e3e3e3;border-color:#8e918f;box-shadow:none}:root:not([data-tema="claro"]) main a.boton.google:hover{background:#1f2328}:root:not([data-tema="claro"]) .cuenta-google{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.25)}}
+@media (prefers-reduced-motion:reduce){main a.boton.google{transition:none}main a.boton.google:hover{transform:none}}
+@media print{.cuenta-menu{display:none}}
+/* Menú del celular en modo oscuro: el panel era blanco con letras claras (no se leía) */
+@media screen and (max-width:640px){
+  :root[data-tema="oscuro"] header.con-menu .menu{background:rgb(12 30 50/.97);border-color:#16324F}
+  :root[data-tema="oscuro"] header.con-menu .menu form{border-top-color:#16324F}
+}
+@media screen and (max-width:640px) and (prefers-color-scheme:dark){
+  :root:not([data-tema="claro"]) header.con-menu .menu{background:rgb(12 30 50/.97);border-color:#16324F}
+  :root:not([data-tema="claro"]) header.con-menu .menu form{border-top-color:#16324F}
+}
+@media screen{:root[data-tema="oscuro"] .menu .liga:not(:hover){background:none;box-shadow:none}}
+@media screen and (prefers-color-scheme:dark){:root:not([data-tema="claro"]) .menu .liga:not(:hover){background:none;box-shadow:none}}

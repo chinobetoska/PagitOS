@@ -553,4 +553,25 @@ class CuentasMongo extends BaseMongo implements Cuentas {
         return $this->escribir('tokens_mcp', fn($b) => $b->update(['_id' => $id, 'negocio_id' => $negocioId, 'revocado' => 0],
             ['$set' => ['revocado' => 1]]))->getModifiedCount() === 1;
     }
+    public function googleDisponible(): bool { return true; } // MongoDB no necesita columnas nuevas
+    public function negocioPorGoogle(string $sub): ?array {
+        return self::fila($this->uno('negocios', ['google_sub' => $sub]), ['nombre', 'correo', 'modo']);
+    }
+    public function googleDe(int $id): ?string {
+        $s = $this->uno('negocios', ['_id' => $id])['google_sub'] ?? null;
+        return is_string($s) && $s !== '' ? $s : null;
+    }
+    public function vincularGoogle(int $id, string $sub): bool {
+        if ($this->negocioPorGoogle($sub)) return false; // un Google, un negocio
+        return $this->escribir('negocios', fn($b) => $b->update(['_id' => $id, 'google_sub' => null],
+            ['$set' => ['google_sub' => $sub]]))->getModifiedCount() === 1;
+    }
+    public function crearNegocioGoogle(string $nombre, string $correo, string $sub): int {
+        $this->principal();
+        if ($this->negocioPorGoogle($sub)) throw new ErrorNegocio('Esa cuenta de Google ya tiene un negocio');
+        $id = $this->siguienteId('negocios');
+        $this->escribir('negocios', fn($b) => $b->insert(['_id' => $id, 'nombre' => $nombre, 'correo' => $correo,
+            'password_hash' => '', 'modo' => 'simulado', 'google_sub' => $sub, 'creado' => self::ahora()]));
+        return $id;
+    }
 }

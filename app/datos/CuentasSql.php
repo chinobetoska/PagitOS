@@ -56,4 +56,28 @@ class CuentasSql implements Cuentas {
     public function revocarToken(int $negocioId, int $id): bool {
         return $this->q('UPDATE tokens_mcp SET revocado = 1 WHERE id = ? AND negocio_id = ? AND revocado = 0', [$id, $negocioId])->rowCount() === 1;
     }
+    private ?bool $google = null;
+    public function googleDisponible(): bool {
+        if ($this->google === null) {
+            try { $this->q('SELECT google_sub FROM negocios WHERE 1 = 0'); $this->google = true; }
+            catch (PDOException) { $this->google = false; }
+        }
+        return $this->google;
+    }
+    public function negocioPorGoogle(string $sub): ?array {
+        return $this->q('SELECT id, nombre, correo, modo FROM negocios WHERE google_sub = ?', [$sub])->fetch() ?: null;
+    }
+    public function googleDe(int $id): ?string {
+        if (!$this->googleDisponible()) return null;
+        $s = $this->q('SELECT google_sub FROM negocios WHERE id = ?', [$id])->fetchColumn();
+        return is_string($s) && $s !== '' ? $s : null;
+    }
+    public function vincularGoogle(int $id, string $sub): bool {
+        return $this->q('UPDATE negocios SET google_sub = ? WHERE id = ? AND google_sub IS NULL', [$sub, $id])->rowCount() === 1;
+    }
+    public function crearNegocioGoogle(string $nombre, string $correo, string $sub): int {
+        // Sin clave (password_hash vacio): solo entra con Google hasta que ponga una en Ajustes
+        $this->q("INSERT INTO negocios (nombre, correo, password_hash, modo, google_sub) VALUES (?,?,'','simulado',?)", [$nombre, $correo, $sub]);
+        return (int)$this->db->lastInsertId();
+    }
 }

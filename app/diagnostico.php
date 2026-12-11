@@ -78,6 +78,12 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
                 // Opcionales: sin ellas la app funciona y solo esconde telefono y fecha limite
                 try { $pdo->query('SELECT telefono, vence FROM deudas WHERE 1 = 0'); $add('Base', 'Teléfono y fecha límite', 'ok', 'activos'); }
                 catch (PDOException) { $add('Base', 'Teléfono y fecha límite', 'aviso', 'opcional: importa app/esquemas/*-clientes.sql para activarlos'); }
+                $col = Conexion::cuentas($cfg)->googleDisponible();
+                $id = ($cfg['google']['client_id'] ?? '') !== '' && ($cfg['google']['client_secret'] ?? '') !== '';
+                if ($col && $id) $add('Base', 'Entrar con Google', 'ok', 'activo. URI de redirección en Google Cloud: ' . rtrim((string)($cfg['app_url'] ?? ''), '/') . '/google.php');
+                elseif (!$col && !$id) $add('Base', 'Entrar con Google', 'aviso', 'opcional: importa app/esquemas/*-google.sql y pon GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el .env');
+                elseif (!$col) $add('Base', 'Entrar con Google', 'mal', 'hay Client ID pero falta la columna google_sub: importa app/esquemas/*-google.sql');
+                else $add('Base', 'Entrar con Google', 'aviso', 'la base está lista; falta GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el .env');
             }
             $sueltos = array_slice(array_reverse(Conexion::repositorio($cfg)->bitacora(null, null)), 0, 5);
             foreach ($sueltos as $ev) {

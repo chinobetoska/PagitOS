@@ -23,7 +23,7 @@ $mcpFijo = bin2hex(random_bytes(20));
 $dsn = $argv[1] ?? "sqlite:$tmp/p.db";
 $db = new PDO($dsn, $argv[2] ?? null, $argv[3] ?? null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 if (!isset($argv[1])) {
-    foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora', 'sqlite-clientes'] as $e) {
+    foreach (['sqlite', 'sqlite-pey', 'sqlite-multinegocio', 'sqlite-link', 'sqlite-link-id', 'sqlite-resiliencia', 'sqlite-bitacora', 'sqlite-clientes', 'sqlite-google'] as $e) {
         $db->exec(file_get_contents(__DIR__ . "/esquemas/$e.sql"));
     }
 } elseif ((int)$db->query('SELECT COUNT(*) FROM deudas')->fetchColumn() > 0) {
@@ -37,6 +37,8 @@ file_put_contents("$tmp/.env", implode("\n", [
     "MCP_TOKEN=\"$mcpFijo\"", "UI_PASSWORD_HASH='" . password_hash('claveVieja123', PASSWORD_DEFAULT) . "'",
     'PRINCIPAL_CORREO="dueno@pagitos.mx"', 'NEGOCIO_NOMBRE="Tienda del equipo"', 'SIMULADO="false"', 'PEY_NEGOCIOS_REALES="1"',
     "PEY_API_KEY=\"sk_prueba\"", "PEY_URL=\"http://127.0.0.1:$puertoPey\"", "PEY_WEBHOOK_SECRET=\"whsec_$secreto\"", 'DEMO="true"',
+    'GOOGLE_CLIENT_ID="cliente.prueba"', 'GOOGLE_CLIENT_SECRET="secreto-google"', 'GOOGLE_AUTH_URL="https://accounts.google.test/auth"',
+    "GOOGLE_TOKEN_URL=\"http://127.0.0.1:$puertoPey/google/token\"",
 ]) . "\n");
 
 // pey falso: responde como la API real y anota cada peticion en pey.log
@@ -44,6 +46,19 @@ file_put_contents("$tmp/pey.php", <<<'PHP'
 <?php
 $cuerpo = file_get_contents('php://input');
 $ruta = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+// Google falso: el "code" trae las afirmaciones del id_token que quiere la prueba (y el code_challenge para revisar PKCE)
+if ($ruta === '/google/token') {
+    parse_str($cuerpo, $f);
+    $c = json_decode((string)base64_decode(strtr($f['code'] ?? '', '-_', '+/')), true) ?: [];
+    $pkce = rtrim(strtr(base64_encode(hash('sha256', (string)($f['code_verifier'] ?? ''), true)), '+/', '-_'), '=');
+    if (($f['grant_type'] ?? '') !== 'authorization_code' || ($f['client_secret'] ?? '') !== 'secreto-google'
+        || ($f['redirect_uri'] ?? '') !== 'https://pagitos.prueba/google.php' || !hash_equals((string)($c['_challenge'] ?? ''), $pkce)) {
+        http_response_code(400); exit('{"error":"invalid_grant"}');
+    }
+    unset($c['_challenge'], $c['_state']);
+    $b64 = fn($x) => rtrim(strtr(base64_encode($x), '+/', '-_'), '=');
+    exit(json_encode(['id_token' => $b64('{"alg":"RS256"}') . '.' . $b64(json_encode($c)) . '.firma', 'token_type' => 'Bearer']));
+}
 file_put_contents(__DIR__ . '/pey.log', json_encode(['ruta' => $ruta, 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? '',
     'llave' => $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '', 'cuerpo' => json_decode($cuerpo, true)]) . "\n", FILE_APPEND);
 if (is_file(__DIR__ . '/pey-falla')) { http_response_code(500); exit('{"message":"falla"}'); }
@@ -118,6 +133,18 @@ function firmar(string $secreto, string $cuerpo, ?int $ts = null, ?string $id = 
     return ["webhook-id: $id", "webhook-timestamp: $ts", "webhook-signature: $f", 'Content-Type: application/json'];
 }
 $webhook = fn(array $p, ?array $cab = null) => http('POST', "$base/webhook.php", $c = json_encode($p), $cab ?? firmar($secreto, $c));
+// Recorre "Continuar con Google": pide la URL de Google, arma la respuesta como Google y sigue la redireccion
+$google = function (Persona $p, string $galleta, array $afirma, ?callable $cambiar = null) use ($base): array {
+    $ini = http('GET', "$base/google.php", null, [], $galleta);
+    parse_str((string)parse_url($ini['ir'], PHP_URL_QUERY), $q);
+    $afirma += ['iss' => 'https://accounts.google.com', 'aud' => 'cliente.prueba', 'exp' => time() + 300, 'iat' => time(),
+        'nonce' => $q['nonce'] ?? '', 'email_verified' => true, '_challenge' => $q['code_challenge'] ?? ''];
+    if ($cambiar) $afirma = $cambiar($afirma, $q);
+    $codigo = rtrim(strtr(base64_encode(json_encode($afirma)), '+/', '-_'), '=');
+    $v = http('GET', "$base/google.php?code=" . rawurlencode($codigo) . '&state=' . rawurlencode($afirma['_state'] ?? ($q['state'] ?? '')), null, [], $galleta);
+    $pag = $v['ir'] !== '' ? $p->get(substr($v['ir'], strlen('index.php'))) : $v;
+    return ['ini' => $ini, 'q' => $q, 'vuelta' => $v, 'pagina' => $pag];
+};
 $fila = fn(string $sql, array $p = []) => (function () use ($db, $sql, $p) { $s = $db->prepare($sql); $s->execute($p); return $s->fetch(); })();
 
 try {
@@ -154,6 +181,11 @@ try {
     $ok(str_contains(aviso($r['cuerpo']), 'ya tiene cuenta'), 'no deja registrar el mismo correo dos veces');
     $r = $otra->post('entrar', ['correo' => 'ana@prueba.mx', 'clave' => 'equivocada']);
     $ok(str_contains(aviso($r['cuerpo']), 'incorrectos'), 'clave equivocada no entra');
+
+    // Google con el correo del dueno antes de reclamar el negocio 1: primero debe entrar con su clave de siempre
+    $duenoG = new Persona($base, "$tmp/duenog.txt");
+    $g = $google($duenoG, "$tmp/duenog.txt", ['sub' => 'g-dueno', 'email' => 'dueno@pagitos.mx', 'name' => 'Dueño']);
+    $ok(str_contains(aviso($g['pagina']['cuerpo']), 'reclamar tu negocio'), 'Google no crea otro negocio con el correo del dueño antes de reclamar el 1');
 
     // El dueno reclama el negocio 1 con la clave vieja; otro correo no puede
     $intruso = new Persona($base, "$tmp/intruso.txt");
@@ -581,6 +613,66 @@ try {
     $ok($ev === ['cobro_preparado', 'reserva_creada', 'qr_creado', 'link_creado', 'pago_recibido', 'webhook_duplicado'], 'bitacora del cobro completa y en orden');
     $ok(!str_contains(json_encode($j), 'qrString') && !str_contains(json_encode($j), $secreto), 'bitacora sin secretos ni QR');
     $ok(http('GET', "$base/index.php?bitacora=$cobro1", null, [], "$tmp/ana.txt")['http'] === 404, 'Ana no ve la bitacora del negocio 1');
+
+    // ---------- Entrar con Google ----------
+    $r = (new Persona($base, "$tmp/portada.txt"))->get();
+    $ok(str_contains($r['cuerpo'], 'Continuar con Google') && str_contains($r['cuerpo'], 'href="google.php"'), 'botón Continuar con Google en la entrada');
+    $gina = new Persona($base, "$tmp/gina.txt");
+    $g = $google($gina, "$tmp/gina.txt", ['sub' => 'g-gina-1', 'email' => 'Gina@Gmail.com', 'name' => 'Gina López']);
+    $q = $g['q'];
+    $ok(str_starts_with($g['ini']['ir'], 'https://accounts.google.test/auth?') && ($q['redirect_uri'] ?? '') === 'https://pagitos.prueba/google.php'
+        && ($q['code_challenge_method'] ?? '') === 'S256' && strlen($q['state'] ?? '') >= 30 && strlen($q['nonce'] ?? '') >= 30 && ($q['scope'] ?? '') === 'openid email profile',
+        'Google: redirección con state, nonce, PKCE y la URI de regreso de APP_URL');
+    $ok(str_contains($g['pagina']['cuerpo'], 'Crea tu negocio') && str_contains($g['pagina']['cuerpo'], 'gina@gmail.com'), 'Google con correo nuevo pide el nombre del negocio');
+    $r = $gina->post('google_nuevo', ['nombre' => 'Fonda Gina']);
+    $ok(str_contains($r['cuerpo'], 'Fonda Gina') && str_contains($r['cuerpo'], 'gina@gmail.com') && str_contains($r['cuerpo'], 'Simular pago'), 'Google crea el negocio, entra y muestra el correo');
+    $ng = $fila("SELECT id, google_sub, password_hash, modo FROM negocios WHERE correo = 'gina@gmail.com'");
+    $ok($ng && $ng['google_sub'] === 'g-gina-1' && $ng['password_hash'] === '' && $ng['modo'] === 'simulado', 'negocio de Google: guarda google_sub, sin clave y simulado');
+    $ok(str_contains(aviso((new Persona($base, "$tmp/sinclave.txt"))->post('entrar', ['correo' => 'gina@gmail.com', 'clave' => ''])['cuerpo']), 'incorrectos'), 'cuenta solo-Google no entra con clave vacía');
+    $r = $gina->get('?ajustes');
+    $ok(str_contains($r['cuerpo'], 'Google vinculado') && !str_contains($r['cuerpo'], 'name="clave_actual"'), 'ajustes de cuenta Google: sin pedir clave actual');
+    $r = $gina->post('ajustes', ['nombre' => 'Fonda Gina', 'correo' => 'gina@gmail.com', 'clave_nueva' => 'claveDeGina1', 'clave_repetir' => 'claveDeGina1']);
+    $ok(str_contains(aviso($r['cuerpo']), 'Ajustes guardados'), 'cuenta Google puede ponerse clave');
+    $gina->post('salir');
+    $ok(str_contains((new Persona($base, "$tmp/gina2.txt"))->post('entrar', ['correo' => 'gina@gmail.com', 'clave' => 'claveDeGina1'])['cuerpo'], 'Fonda Gina'), 'con la clave nueva también entra sin Google');
+    $g = $google($gina, "$tmp/gina.txt", ['sub' => 'g-gina-1', 'email' => 'gina@gmail.com', 'name' => 'Gina López']);
+    $ok(str_contains($g['pagina']['cuerpo'], 'Fonda Gina') && !str_contains($g['pagina']['cuerpo'], 'Crea tu negocio'), 'segunda vez con Google entra directo');
+
+    // Candado: un negocio que ya existe (Ana, con clave) pide su clave la primera vez
+    $anaG = new Persona($base, "$tmp/anag.txt");
+    $g = $google($anaG, "$tmp/anag.txt", ['sub' => 'g-ana', 'email' => 'ana@prueba.mx', 'name' => 'Ana']);
+    $ok(str_contains($g['pagina']['cuerpo'], 'Vincula tu cuenta de Google') && !str_contains($g['pagina']['cuerpo'], 'Abarrotes Ana'), 'Google con correo existente pide la clave antes de entrar');
+    $r = $anaG->post('google_vincular', ['clave' => 'equivocada']);
+    $ok(str_contains(aviso($r['cuerpo']), 'incorrectos') && $fila("SELECT google_sub FROM negocios WHERE correo = 'ana@prueba.mx'")['google_sub'] === null, 'clave equivocada no vincula');
+    $r = $anaG->post('google_vincular', ['clave' => 'claveDeAna1']);
+    $ok(str_contains($r['cuerpo'], 'Abarrotes Ana') && $fila("SELECT google_sub FROM negocios WHERE correo = 'ana@prueba.mx'")['google_sub'] === 'g-ana', 'clave correcta vincula Google y entra');
+    $atacante = new Persona($base, "$tmp/atacante.txt");
+    $g = $google($atacante, "$tmp/atacante.txt", ['sub' => 'g-otro', 'email' => 'ana@prueba.mx', 'name' => 'Falsa Ana']);
+    $ok(str_contains(aviso($g['pagina']['cuerpo']), 'otra cuenta de Google') && !str_contains($g['pagina']['cuerpo'], 'Abarrotes Ana'), 'otro Google con el mismo correo no entra al negocio');
+    $r = $atacante->post('google_vincular', ['clave' => 'claveDeAna1']);
+    $ok(!str_contains($r['cuerpo'], 'Abarrotes Ana'), 'sin paso pendiente no se puede forzar la vinculación');
+
+    // Respuestas de Google que no se aceptan
+    $rara = new Persona($base, "$tmp/rara.txt");
+    $malos = [
+        'state cambiado' => fn($a) => ['_state' => 'otro'] + $a,
+        'aud de otra app' => fn($a) => ['aud' => 'otra.app'] + $a,
+        'nonce cambiado' => fn($a) => ['nonce' => 'x'] + $a,
+        'iss falso' => fn($a) => ['iss' => 'https://evil.test'] + $a,
+        'id_token vencido' => fn($a) => ['exp' => time() - 3600] + $a,
+        'correo sin verificar' => fn($a) => ['email_verified' => false] + $a,
+        'PKCE distinto' => fn($a) => ['_challenge' => 'otro'] + $a,
+    ];
+    foreach ($malos as $que => $cambio) {
+        $g = $google($rara, "$tmp/rara.txt", ['sub' => 'g-rara', 'email' => 'rara@gmail.com'], $cambio);
+        $ok($g['pagina']['http'] === 200 && aviso($g['pagina']['cuerpo']) !== '' && !str_contains($g['pagina']['cuerpo'], 'Crea tu negocio')
+            && !$fila("SELECT id FROM negocios WHERE correo = 'rara@gmail.com'"), "Google rechaza: $que");
+    }
+    $g = $google($rara, "$tmp/rara.txt", ['sub' => 'g-rara', 'email' => 'rara@gmail.com']);
+    $repe = http('GET', "$base/google.php?code=x&state=" . rawurlencode($g['q']['state'] ?? ''), null, [], "$tmp/rara.txt");
+    $ok(str_contains(aviso($rara->get(substr($repe['ir'], strlen('index.php')))['cuerpo']), 'expiró'), 'el mismo state no sirve dos veces');
+    $r = http('GET', "$base/google.php?error=access_denied&state=x", null, [], "$tmp/rara.txt");
+    $ok(str_contains(aviso($rara->get(substr($r['ir'], strlen('index.php')))['cuerpo']), 'No se completó'), 'cancelar en Google regresa con aviso');
 
     // ---------- Sesion cerrada por inactividad ----------
     $dormido = new Persona($base, "$tmp/dormido.txt");

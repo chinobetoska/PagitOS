@@ -11,6 +11,7 @@ require __DIR__ . '/app/demo.php';
 require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accion caso_borde)
 require __DIR__ . '/app/tablero.php';
 require __DIR__ . '/app/reportes.php';
+require __DIR__ . '/app/google.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -48,6 +49,14 @@ function json(int $http, array $b): void {
     exit;
 }
 function esCodigo(string $v): bool { return preg_match('/^\d+\.[0-9a-f]{32}$/', $v) === 1; }
+// Abre la sesion de un negocio (correo y clave, registro o Google). Devuelve el enlace "aprobar" pendiente, si lo habia.
+function iniciarSesion(int $negocioId): ?string {
+    session_regenerate_id(true);
+    Demo::borrar($_SESSION['demo'] ?? null);
+    $pendiente = $_SESSION['aprobar'] ?? null; // deep link del asistente abierto antes de entrar
+    $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => $negocioId];
+    return is_string($pendiente) && esCodigo($pendiente) ? $pendiente : null;
+}
 function campo(string $accion, array $extra = []): string {
     $h = '<input type="hidden" name="csrf" value="' . e($_SESSION['csrf']) . '"><input type="hidden" name="accion" value="' . e($accion) . '">';
     foreach ($extra as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
@@ -75,11 +84,8 @@ if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))
         $n = $accion === 'entrar'
             ? entrarNegocio($cu, $cfg, $str($_POST, 'correo'), $str($_POST, 'clave'))
             : registrarNegocio($cu, $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave'));
-        session_regenerate_id(true);
-        Demo::borrar($_SESSION['demo'] ?? null);
-        $pendiente = $_SESSION['aprobar'] ?? null; // deep link del asistente abierto antes de entrar
-        $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => (int)$n['id']];
-        if ($accion === 'entrar' && is_string($pendiente) && esCodigo($pendiente)) ir('?aprobar=' . $pendiente);
+        $pendiente = iniciarSesion((int)$n['id']);
+        if ($accion === 'entrar' && $pendiente) ir('?aprobar=' . $pendiente);
         if ($accion === 'registro') {
             // Registro rapido: deja un cliente y un cobro de prueba listos para "Simular pago"
             try {
@@ -98,6 +104,58 @@ if ($accion === 'entrar' || ($accion === 'registro' && !empty($cfg['registro']))
     $_SESSION['error'] = true;
     $_SESSION['borrador'] = ['nombre' => substr($str($_POST, 'nombre'), 0, 100), 'correo' => substr($str($_POST, 'correo'), 0, 190)];
     ir($accion === 'registro' ? '?registro' : '');
+}
+// Entrar con Google. google.php (la URI de regreso registrada en Google Cloud) carga este archivo.
+if (defined('PAGITOS_GOOGLE')) {
+    try {
+        if (!googleConfigurado($cfg)) throw new ErrorNegocio('El acceso con Google no está configurado en este servidor');
+        $cu = Conexion::cuentas($cfg);
+        if (!$cu->googleDisponible()) throw new ErrorNegocio('El acceso con Google aún no está activado en la base de datos');
+        if (!isset($_GET['code']) && !isset($_GET['error'])) { header('Location: ' . googleInicio($cfg), true, 302); exit; }
+        $g = googleRegresar($cfg, $_GET);
+        $d = googleDecidir($cu, $cfg, $g);
+        if (isset($d['entrar'])) {
+            $pendiente = iniciarSesion((int)$d['entrar']['id']);
+            ir($pendiente ? '?aprobar=' . $pendiente : '');
+        }
+        $_SESSION['google_pendiente'] = $g + ['tipo' => isset($d['vincular']) ? 'vincular' : 'nuevo', 't' => time()];
+        ir('?google');
+    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
+    catch (Throwable $x) { error_log('google: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo entrar con Google'; }
+    $_SESSION['error'] = true;
+    ir();
+}
+// Segundo paso con Google: vincular un negocio que ya existe (pide su clave una vez) o crear uno nuevo
+$googlePendiente = $_SESSION['google_pendiente'] ?? null;
+if (!is_array($googlePendiente) || time() - (int)($googlePendiente['t'] ?? 0) > GOOGLE_VIGENCIA) { unset($_SESSION['google_pendiente']); $googlePendiente = null; }
+if ($accion === 'google_cancelar') { unset($_SESSION['google_pendiente']); ir(); }
+if ($accion === 'google_vincular' || $accion === 'google_nuevo') {
+    try {
+        if (!$googlePendiente || $googlePendiente['tipo'] !== ($accion === 'google_vincular' ? 'vincular' : 'nuevo')) {
+            throw new ErrorNegocio('El acceso con Google expiró. Intenta de nuevo.');
+        }
+        $cu = Conexion::cuentas($cfg);
+        $n = $accion === 'google_vincular'
+            ? googleVincular($cu, $cfg, $googlePendiente, $str($_POST, 'clave'))
+            : googleRegistrar($cu, $googlePendiente, $str($_POST, 'nombre'));
+        $pendiente = iniciarSesion((int)$n['id']);
+        if ($accion === 'google_vincular') {
+            $_SESSION['aviso'] = 'Listo: tu cuenta de Google quedó vinculada. La próxima vez entra con un toque.';
+            ir($pendiente ? '?aprobar=' . $pendiente : '');
+        }
+        try {
+            $c = primerosPasos(Conexion::repositorio($cfg, negocio: (int)$n['id']));
+            $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Te dejamos un cobro de prueba de $10: toca "Simular pago" para ver cómo se registra.';
+            ir('?cobro=' . codigoCobro($c, (string)($cfg['app_key'] ?? '')));
+        } catch (Throwable $x) {
+            error_log('primeros pasos: ' . $x->getMessage());
+            $_SESSION['aviso'] = 'Listo, ' . $n['nombre'] . ' ya está en PagitOS. Registra tu primera deuda.';
+        }
+        ir();
+    } catch (ErrorNegocio $x) { $_SESSION['aviso'] = $x->getMessage(); }
+    catch (Throwable $x) { error_log('google: ' . $x->getMessage()); $_SESSION['aviso'] = 'No se pudo conectar con la base de datos'; }
+    $_SESSION['error'] = true;
+    ir($googlePendiente ? '?google' : '');
 }
 // Demo para jueces: base propia con datos ficticios, siempre simulada
 if ($accion === 'demo' && !empty($cfg['demo'])) {
@@ -119,6 +177,13 @@ if ($api && !$dentro) json(401, ['ok' => false, 'error' => 'Inicia sesión de nu
 $negocio = $demo ? Demo::NEGOCIO : '';
 if ($demo) $sim = true; // el demo jamas cobra de verdad
 $registro = !$dentro && !empty($cfg['registro']) && isset($_GET['registro']);
+$pasoGoogle = !$dentro && $googlePendiente && isset($_GET['google']) ? $googlePendiente : null;
+// Boton "Continuar con Google": solo si hay Client ID y la base ya tiene la columna google_sub
+$conGoogle = false;
+if (!$dentro && googleConfigurado($cfg)) {
+    try { $conGoogle = Conexion::cuentas($cfg)->googleDisponible(); } catch (Throwable $x) { error_log('google: ' . $x->getMessage()); }
+}
+$correoNegocio = ''; $conGoogleCuenta = false;
 $claude = $dentro && isset($_GET['claude']);
 $ajustes = $dentro && isset($_GET['ajustes']);
 $datosNegocio = null;
@@ -146,12 +211,14 @@ if ($dentro) {
                 session_destroy(); session_start(); $_SESSION['aviso'] = 'Tu sesión terminó, entra de nuevo'; ir();
             }
             $negocio = (string)$n['nombre'];
+            $correoNegocio = (string)$n['correo'];
+            $conGoogleCuenta = $cuentas->googleDe($negocioId) !== null;
             $sim = negocioSimulado($cfg, $n);
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
         }
         if ($post && $accion === 'ajustes') {
             if ($demo) throw new ErrorNegocio('Los ajustes no están disponibles en el demo');
-            $cambio = ajustarNegocio($cuentas, $negocioId, $str($_POST, 'clave_actual'), $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave_nueva'), $str($_POST, 'clave_repetir'));
+            $cambio = ajustarNegocio($cuentas, $negocioId, $str($_POST, 'clave_actual'), $str($_POST, 'nombre'), $str($_POST, 'correo'), $str($_POST, 'clave_nueva'), $str($_POST, 'clave_repetir'), $conGoogleCuenta);
             if ($cambio['clave']) { session_regenerate_id(true); }
             $_SESSION['aviso'] = in_array(true, $cambio, true) ? 'Ajustes guardados' . ($cambio['clave'] ? '. Usa tu clave nueva la próxima vez que entres.' : '') : 'No hubo cambios';
             ir('?ajustes');
@@ -159,6 +226,9 @@ if ($dentro) {
         if ($ajustes) {
             if ($demo) { $_SESSION['aviso'] = 'Los ajustes no están disponibles en el demo'; ir(); }
             $datosNegocio = $cuentas->negocio($negocioId);
+            $datosNegocio['google'] = $conGoogleCuenta;
+            $datosNegocio['google_activo'] = googleConfigurado($cfg) && $cuentas->googleDisponible();
+            $datosNegocio['sin_clave'] = (string)($cuentas->negocioPorCorreo((string)$datosNegocio['correo'])['password_hash'] ?? 'x') === '';
         }
         if ($post && !$demo && ($accion === 'token_crear' || $accion === 'token_revocar')) {
             if ($accion === 'token_crear') {

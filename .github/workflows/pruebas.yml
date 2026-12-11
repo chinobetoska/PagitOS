@@ -36,7 +36,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP"
           php -r '$db = new PDO("sqlite:" . $argv[1]); foreach (array_slice($argv, 2) as $e) $db->exec(file_get_contents("app/esquemas/$e.sql"));' \
-            "$D/ci.db" sqlite sqlite-pey sqlite-multinegocio sqlite-link sqlite-link-id sqlite-resiliencia sqlite-bitacora sqlite-clientes
+            "$D/ci.db" sqlite sqlite-pey sqlite-multinegocio sqlite-link sqlite-link-id sqlite-resiliencia sqlite-bitacora sqlite-clientes sqlite-google
           printf 'BASE="sqlite"\nSQLITE_DSN="sqlite:%s/ci.db"\nAPP_KEY="ci-solo-pruebas-0123456789abcdef"\nAPP_URL="https://pagitos.prueba"\nSIMULADO="true"\n' "$D" > "$D/ci.env"
           PAGITOS_ENV="$D/ci.env" php app/probar-base.php sqlite
 
@@ -65,7 +65,7 @@ jobs:
           coverage: none
       - name: Importar esquemas (mismo orden que DESPLIEGUE.md)
         run: |
-          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes; do
+          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes mysql-google; do
             mysql -h 127.0.0.1 -u ci -pci ci < "app/esquemas/$e.sql"
           done
       - name: Flujos completos en MariaDB
@@ -73,7 +73,7 @@ jobs:
       - name: Capa de datos en MariaDB (base limpia)
         run: |
           mysql -h 127.0.0.1 -u root -pci-root -e "DROP DATABASE ci; CREATE DATABASE ci CHARACTER SET utf8mb4; GRANT ALL ON ci.* TO 'ci'@'%';"
-          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes; do
+          for e in mysql mysql-pey mysql-multinegocio mysql-link mysql-link-id mysql-resiliencia mysql-bitacora mysql-clientes mysql-google; do
             mysql -h 127.0.0.1 -u ci -pci ci < "app/esquemas/$e.sql"
           done
           printf 'BASE="mysql"\nDB_DSN="mysql:host=127.0.0.1;dbname=ci;charset=utf8mb4"\nDB_USER="ci"\nDB_PASS="ci"\nAPP_KEY="ci-solo-pruebas-0123456789abcdef"\nAPP_URL="https://pagitos.prueba"\nSIMULADO="true"\n' > "$RUNNER_TEMP/ci.env"

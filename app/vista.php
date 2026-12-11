@@ -17,7 +17,7 @@
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
 <?php $esTablero = $dentro && !$registro && !$fatal && !$claude && !$borrar && !$cancelar && !$anular && $clientes === null && !$cobro && !$efectivo && !$ficha && $historial === null && !$editar && $recordar === null && !$datosNegocio; ?>
 <?php $pagina = $esTablero ? 'inicio' : ($clientes !== null || $ficha ? 'clientes' : ($historial !== null ? 'historial' : ($recordar !== null ? 'recordatorios' : ($claude ? 'claude' : ($datosNegocio ? 'ajustes' : ''))))); $actual = fn(string $p): string => $pagina === $p ? ' aria-current="page"' : ''; ?>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?clientes"<?= $actual('clientes') ?>><?= icono('usuario') ?>Clientes</a><a href="index.php?historial"<?= $actual('historial') ?>><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"<?= $actual('recordatorios') ?>><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"<?= $actual('claude') ?>><?= icono('chispa') ?>Claude</a><?php if (!$demo): ?><a href="index.php?ajustes"<?= $actual('ajustes') ?>><?= icono('engrane') ?>Ajustes</a><?php endif ?><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
+<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span><?php if ($dentro): ?> <small class="negocio"><?= e($negocio) ?></small><?php endif ?></b><?php if ($dentro): ?><button type="button" class="menu-boton" data-menu-boton aria-expanded="false" aria-controls="menu" hidden><?= icono('menu') ?><span>Menú</span></button><span class="menu" id="menu"><?php if (!$demo && $negocioId === 1): ?><a href="diagnostico.php"><?= icono('pulso') ?>Diagnóstico pey</a><?php endif ?><a href="index.php?clientes"<?= $actual('clientes') ?>><?= icono('usuario') ?>Clientes</a><a href="index.php?historial"<?= $actual('historial') ?>><?= icono('lista') ?>Historial</a><a href="index.php?recordatorios"<?= $actual('recordatorios') ?>><?= icono('campana') ?>Recordatorios</a><a href="index.php?claude" title="Conectar PagitOS con Claude"<?= $actual('claude') ?>><?= icono('chispa') ?>Claude</a><?php if (!$demo): ?><a href="index.php?ajustes"<?= $actual('ajustes') ?>><?= icono('engrane') ?>Ajustes</a><?php endif ?><?php if ($correoNegocio !== ''): ?><span class="cuenta-menu" title="Cuenta con la que entraste"><?= $conGoogleCuenta ? logoGoogle() : icono('usuario') ?><span><?= e($correoNegocio) ?></span></span><?php endif ?><form method="post"><?= campo('salir') ?><button class="liga"><?= icono('salir') ?><?= $demo ? 'Salir del demo' : 'Salir' ?></button></form></span><?php endif ?></header>
 <?php if ($demo): ?><aside aria-label="Modo de prueba"><p class="sim">Demo con datos ficticios: no se mueve dinero real</p></aside>
 <?php elseif ($sim): ?><aside aria-label="Modo de prueba"><p class="sim">Modo simulado: no se mueve dinero real</p></aside><?php endif ?>
 <main id="contenido" tabindex="-1"<?= $esTablero ? ' class="ancho"' : ($ficha || $clientes !== null || $historial !== null || $recordar !== null || $claude || $datosNegocio ? ' class="medio"' : '') ?>>
@@ -25,6 +25,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 <?php if ($registro): ?>
   <section><h1>Registra tu negocio en 30 segundos</h1>
   <p><small>Gratis. Solo 3 datos. Cada negocio ve solo sus propias deudas y cobros.</small></p>
+  <?php if ($conGoogle): ?><a class="boton google" href="google.php"><?= logoGoogle() ?>Continuar con Google</a><p class="separador"><span>o con tu correo</span></p><?php endif ?>
   <form method="post"><?= campo('registro') ?>
     <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" placeholder="Ej. Abarrotes Lupita" value="<?= e($b('nombre')) ?>"></label>
     <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email" value="<?= e($b('correo')) ?>"></label>
@@ -33,6 +34,28 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </form>
   <p><small>Tu negocio empieza en modo de prueba: te dejamos un cliente y un cobro de prueba para que veas cómo funciona, sin mover dinero real. Los cobros reales se activan cuando conectas tu propia cuenta de pey.</small></p>
   <p class="centro"><a href="index.php">Ya tengo cuenta, entrar</a></p></section>
+<?php elseif ($pasoGoogle): ?>
+  <section class="paso-google">
+    <p class="cuenta-google"><?= logoGoogle() ?><span><b><?= e($pasoGoogle['nombre'] !== '' ? $pasoGoogle['nombre'] : 'Tu cuenta de Google') ?></b><small><?= e($pasoGoogle['correo']) ?></small></span></p>
+    <?php if ($pasoGoogle['tipo'] === 'vincular'): ?>
+      <h1>Vincula tu cuenta de Google</h1>
+      <p>Ya hay un negocio con este correo. Escribe su clave <b>solo esta vez</b> para confirmar que es tuyo; después entrarás con Google en un toque.</p>
+      <form method="post"><?= campo('google_vincular') ?>
+        <label>Clave de tu negocio<input type="password" name="clave" required autocomplete="current-password" autofocus></label>
+        <button class="grande">Vincular y entrar</button>
+      </form>
+      <p class="sutil">Así nadie puede entrar a tu negocio solo por tener una cuenta de Google con tu correo.</p>
+    <?php else: ?>
+      <h1>Crea tu negocio</h1>
+      <p>Es la primera vez que entras con esta cuenta de Google. Solo falta el nombre de tu negocio.</p>
+      <form method="post"><?= campo('google_nuevo') ?>
+        <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" placeholder="Ej. Abarrotes Lupita" autofocus></label>
+        <button class="grande">Crear mi cuenta</button>
+      </form>
+      <p class="sutil">Tu negocio empieza en modo de prueba, sin mover dinero real. Podrás ponerle una clave en Ajustes.</p>
+    <?php endif ?>
+    <form method="post" class="centro"><?= campo('google_cancelar') ?><button class="liga">Usar otra cuenta o cancelar</button></form>
+  </section>
 <?php elseif (!$dentro): ?>
   <section class="portada">
     <h1>Cobra lo que te deben, sin comisión</h1>
@@ -44,6 +67,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
     </ol>
   </section>
   <section><h2>Entrar</h2>
+  <?php if ($conGoogle): ?><a class="boton google" href="google.php"><?= logoGoogle() ?>Continuar con Google</a><p class="separador"><span>o con tu correo</span></p><?php endif ?>
   <form method="post"><?= campo('entrar') ?>
     <label>Correo<input type="email" name="correo" maxlength="190" required autocomplete="email" value="<?= e($b('correo')) ?>"></label>
     <label>Clave<input type="password" name="clave" required autocomplete="current-password"></label>
@@ -162,11 +186,12 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
       <label>Nombre del negocio<input name="nombre" maxlength="100" required autocomplete="organization" value="<?= e($b('nombre') !== '' ? $b('nombre') : $datosNegocio['nombre']) ?>"></label>
       <label>Correo para entrar<input type="email" name="correo" maxlength="190" required autocomplete="email" value="<?= e($b('correo') !== '' ? $b('correo') : $datosNegocio['correo']) ?>"></label>
       <?php if ($negocioId === 1): ?><p class="guia">Si cambias el correo del negocio principal, actualiza también <code>PRINCIPAL_CORREO</code> en el <code>.env</code> del servidor.</p><?php endif ?>
-      <fieldset><legend>Cambiar clave <small>(déjalo vacío para no cambiarla)</small></legend>
+      <p class="cuenta-google<?= $datosNegocio['google'] ? '' : ' apagado' ?>"><?= logoGoogle() ?><span><b><?= $datosNegocio['google'] ? 'Google vinculado' : 'Google sin vincular' ?></b><small><?= $datosNegocio['google'] ? 'Puedes entrar con tu cuenta de Google.' : ($datosNegocio['google_activo'] ? 'Sal y entra con "Continuar con Google" para vincularlo.' : 'Entrar con Google no está activado en este servidor.') ?></small></span></p>
+      <fieldset><legend><?= $datosNegocio['sin_clave'] ? 'Ponle una clave <small>(opcional: para entrar también sin Google)</small>' : 'Cambiar clave <small>(déjalo vacío para no cambiarla)</small>' ?></legend>
         <label>Clave nueva<input type="password" name="clave_nueva" minlength="8" autocomplete="new-password"></label>
         <label>Repite la clave nueva<input type="password" name="clave_repetir" minlength="8" autocomplete="new-password"></label>
       </fieldset>
-      <label>Tu clave actual, para confirmar<input type="password" name="clave_actual" required autocomplete="current-password"></label>
+      <?php if (!$datosNegocio['sin_clave']): ?><label>Tu clave actual, para confirmar<input type="password" name="clave_actual" required autocomplete="current-password"></label><?php endif ?>
       <button class="grande"><?= icono('check') ?>Guardar ajustes</button>
     </form>
     <p class="sutil">Modo de cobro: <b><?= e(($datosNegocio['modo'] ?? '') === 'real' && !$sim ? 'real (CoDi con pey)' : 'simulado (pruebas)') ?></b></p>

@@ -17,4 +17,10 @@ interface Cuentas {
     public function negocioPorToken(string $hash): ?int;
     public function tokens(int $negocioId): array;
     public function revocarToken(int $negocioId, int $id): bool;
+    // Entrar con Google: google_sub es el id permanente de la cuenta de Google
+    public function googleDisponible(): bool; // false si falta la columna google_sub (no se importo *-google.sql)
+    public function negocioPorGoogle(string $sub): ?array;
+    public function googleDe(int $id): ?string;
+    public function vincularGoogle(int $id, string $sub): bool; // solo si el negocio aun no tiene Google
+    public function crearNegocioGoogle(string $nombre, string $correo, string $sub): int;
 }
