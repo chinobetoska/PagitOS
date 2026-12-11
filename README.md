@@ -91,6 +91,15 @@ Además de registrar, consultar, preparar y confirmar cobros:
 - `historial_cliente` y `texto_recordatorio` devuelven `estado_cuenta_url` (la liga del estado de cuenta del cliente).
 - `registrar_deuda` acepta `telefono` y `vence` (AAAA-MM-DD) opcionales.
 
+## Entrar con Google (opcional)
+Botón **Continuar con Google** en la entrada y el registro (OpenID Connect con `state`, `nonce` y PKCE; código en `app/google.php`,
+regreso en `google.php`). Se entra por el id permanente de la cuenta de Google (`google_sub`), no solo por el correo:
+- Correo nuevo: pide el nombre del negocio y lo crea en modo simulado (sin clave; puede ponerse una en Ajustes).
+- Correo que ya tiene negocio: pide su clave **una sola vez** para vincularlo. Otro Google con el mismo correo no entra.
+- El menú muestra el correo con el que entraste y "Salir".
+Requiere `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `app/esquemas/*-google.sql`; pasos en `DESPLIEGUE.md` (sección 3b).
+Sin eso el botón no aparece. `CA_BUNDLE` sirve para curl en Windows (certificados).
+
 ## Teléfono y fecha límite (opcional)
 Importa `app/esquemas/mysql-clientes.sql` (o `supabase-`/`sqlite-clientes.sql`) para guardar el WhatsApp del cliente y la fecha límite de cada deuda.
 Sin esas columnas la app funciona igual y solo esconde los dos campos; `/diagnostico.php` dice si están activas.

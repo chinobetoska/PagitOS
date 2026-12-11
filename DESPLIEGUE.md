@@ -17,6 +17,23 @@ Guia corta. Requisitos: plan de Hostinger con PHP 8.1 o mas, extensiones `curl`,
 2. phpMyAdmin → importa en este orden: `mysql.sql`, `mysql-pey.sql`, `mysql-multinegocio.sql`,
    `mysql-link.sql`, `mysql-link-id.sql`, `mysql-resiliencia.sql`, `mysql-bitacora.sql` (estan en `app/esquemas/` del repo; descargalos de GitHub).
    Opcional, una sola vez: `mysql-clientes.sql` activa el teléfono del cliente y la fecha límite (sin él la app funciona igual).
+   Opcional, una sola vez: `mysql-google.sql` agrega la columna `google_sub` para **Entrar con Google** (ver sección 3b).
+
+## 3b. Entrar con Google (opcional)
+1. [Google Cloud Console](https://console.cloud.google.com/) → crea un proyecto → **APIs y servicios → Pantalla de consentimiento de OAuth**:
+   tipo *Externo*, nombre "PagitOS", tu correo de soporte; permisos `openid`, `email` y `profile`. Publica la app (o agrega
+   como *usuarios de prueba* los correos que la van a usar mientras esté en modo de prueba).
+2. **Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo *Aplicación web*:
+   - Orígenes de JavaScript autorizados: `https://TU-DOMINIO`
+   - URI de redireccionamiento autorizados: `https://TU-DOMINIO/google.php` (el **dominio real**, con https; no `localhost`)
+3. En el `.env`: `GOOGLE_CLIENT_ID="..."` y `GOOGLE_CLIENT_SECRET="..."`. El secreto vive **solo** en el `.env`, nunca en el repo.
+4. Importa `mysql-google.sql` en phpMyAdmin. `/diagnostico.php` muestra "Entrar con Google: activo" y la URI exacta que debe
+   estar en Google Cloud. Sin estos pasos el botón simplemente no aparece y todo lo demás sigue igual.
+5. Prueba: sal, toca **Continuar con Google**. Si tu correo ya tenía negocio, PagitOS pide tu clave **una sola vez** para
+   vincularlo (así nadie entra a tu negocio solo por crear un Google con tu correo); después entras con un toque.
+
+Si en tu computadora con Windows (XAMPP) curl falla con "SSL certificate problem", descarga `cacert.pem` de
+https://curl.se/docs/caextract.html y pon su ruta en `CA_BUNDLE` del `.env`. En Hostinger no hace falta.
 
 ## 3. El `.env` (fuera de `public_html`)
 Con el Administrador de archivos crea `.env` **una carpeta arriba** de `public_html`

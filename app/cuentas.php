@@ -63,12 +63,14 @@ function registrarNegocio(Cuentas $cu, string $nombre, string $correo, string $c
 
 // Ajustes del negocio: nombre, correo y clave. Siempre pide la clave actual (con el mismo freno que al entrar).
 // Devuelve lo que cambio: ['nombre' => bool, 'correo' => bool, 'clave' => bool].
-function ajustarNegocio(Cuentas $cu, int $id, string $claveActual, string $nombre, string $correo, string $nueva, string $repetir): array {
+// $soloGoogle: la cuenta se creo con Google y aun no tiene clave; su sesion ya la confirmo Google.
+function ajustarNegocio(Cuentas $cu, int $id, string $claveActual, string $nombre, string $correo, string $nueva, string $repetir, bool $soloGoogle = false): array {
     $n = $cu->negocio($id) ?? throw new ErrorNegocio('Negocio no encontrado');
     $kc = 'correo:' . $n['correo'];
     frenoIntentos($cu, [$kc, 'ip:' . ipCliente()]);
     $conHash = $cu->negocioPorCorreo((string)$n['correo']);
-    if (!$conHash || $conHash['password_hash'] === '' || !password_verify($claveActual, $conHash['password_hash'])) {
+    $soloGoogle = $soloGoogle && $conHash && $conHash['password_hash'] === '' && $cu->googleDe($id) !== null;
+    if (!$soloGoogle && (!$conHash || $conHash['password_hash'] === '' || !password_verify($claveActual, $conHash['password_hash']))) {
         $cu->registrarIntento($kc); $cu->registrarIntento('ip:' . ipCliente());
         sleep(1);
         throw new ErrorNegocio('Tu clave actual no es correcta');
