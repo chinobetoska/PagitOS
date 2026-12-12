@@ -435,8 +435,8 @@ try {
     $h = $beto->get()['cuerpo'];
     $ok(str_contains($h, 'rel="manifest"') && str_contains($h, 'assets/favicon.svg') && str_contains($h, 'og:image') && str_contains($h, '/assets/vista-previa.jpg'), 'favicon, manifest y vista previa en la pagina');
     $m = json_decode(http('GET', "$base/assets/app.webmanifest")['cuerpo'], true);
-    $ok(($m['display'] ?? '') === 'standalone' && count($m['icons'] ?? []) === 3, 'manifest de la app instalable');
-    foreach (['assets/fuentes/inter.woff2', 'assets/icono-512.png', 'assets/vista-previa.jpg', 'assets/favicon.svg'] as $f) $ok(http('GET', "$base/$f")['http'] === 200, "se sirve $f");
+    $ok(($m['display'] ?? '') === 'standalone' && count($m['icons'] ?? []) >= 4, 'manifest de la app instalable');
+    foreach (['assets/fuentes/inter.woff2', 'assets/icono-512.png', 'assets/icono-mascara-512.png', 'assets/mascota.svg', 'assets/vista-previa.jpg', 'assets/favicon.svg'] as $f) $ok(http('GET', "$base/$f")['http'] === 200, "se sirve $f");
     $sw = http('GET', "$base/sw.js");
     $ok($sw['http'] === 200 && !preg_match("/BASICOS = \\[[^\\]]*index\\.php/", $sw['cuerpo']) && http('GET', "$base/offline.html")['http'] === 200, 'modo sin internet: sw.js y pagina sin conexion, sin guardar paginas con datos');
 

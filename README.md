@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo-pagitos.svg" alt="PagitOS" width="260"></p>
+
 # PagitOS - MCP (PHP, cobros CoDi con pey)
 
 [![Pruebas](https://github.com/chinobetoska/PagitOS/actions/workflows/pruebas.yml/badge.svg)](https://github.com/chinobetoska/PagitOS/actions/workflows/pruebas.yml)
@@ -107,7 +109,7 @@ Con teléfono, "Recordar por WhatsApp" abre directo el chat del cliente. Las deu
 
 ## Ajustes, app instalable y accesibilidad
 - **Ajustes** (`index.php?ajustes`): nombre del negocio, correo y clave. Siempre pide la clave actual, con el mismo freno de intentos que al entrar.
-- **App instalable**: `assets/app.webmanifest` con íconos; "Agregar a pantalla de inicio" la abre como app. Ícono 🦎 en la pestaña.
+- **App instalable**: `assets/app.webmanifest` con íconos; "Agregar a pantalla de inicio" la abre como app. Ícono del ajolote de PagitOS en la pestaña, la pantalla de inicio y el encabezado (`assets/mascota.svg`, logo completo en `assets/logo-pagitos.svg`).
 - **Vista previa al compartir**: `assets/vista-previa.jpg` (1200×630) en `og:image`.
 - **Fuente Inter** incluida en `assets/fuentes/` (licencia SIL OFL en `LICENCIA-Inter.txt`): no se carga nada de fuera.
 - Enlace "Saltar al contenido", foco visible, títulos para lector de pantalla y sin animaciones si el sistema pide menos movimiento.

@@ -125,7 +125,7 @@ $titulo = $ficha ? 'Estado de cuenta · ' . $negocio : 'Estado de cuenta · Pagi
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span></b><small class="negocio">Estado de cuenta</small></header>
+<header><b><span class="sello-marca"><img class="logo" src="assets/mascota.svg" alt="" width="32" height="32">PagitOS</span></b><small class="negocio">Estado de cuenta</small></header>
 <?php if ($ficha && ($demo || $sim)): ?><aside aria-label="Cuenta de prueba"><p class="sim">Cuenta de prueba: los pagos aquí son simulados</p></aside><?php endif ?>
 <main id="contenido" class="cuenta-cliente">
 <?php if ($error): ?>

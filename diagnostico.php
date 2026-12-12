@@ -39,7 +39,7 @@ $icono = ['ok' => '✅', 'aviso' => '⚠️', 'mal' => '❌', 'info' => 'ℹ️'
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span> <small class="negocio">Diagnóstico de cobros reales</small></b><span class="menu"><a href="index.php">Volver</a></span></header>
+<header><b><span class="sello-marca"><img class="logo" src="assets/mascota.svg" alt="" width="32" height="32">PagitOS</span> <small class="negocio">Diagnóstico de cobros reales</small></b><span class="menu"><a href="index.php">Volver</a></span></header>
 <main class="diag" id="contenido">
 <h1>Diagnóstico de cobros reales</h1>
 <?php $cuenta = array_count_values(array_column($r, 'e')); ?>

@@ -62,7 +62,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
-<header><b><span class="sello-marca"><span class="logo" aria-hidden="true">🦎</span>PagitOS</span></b><small class="negocio">Comprobante digital</small></header>
+<header><b><span class="sello-marca"><img class="logo" src="assets/mascota.svg" alt="" width="32" height="32">PagitOS</span></b><small class="negocio">Comprobante digital</small></header>
 <?php if ($r && $simulado): ?><aside aria-label="Comprobante de prueba"><p class="sim">Comprobante de prueba: este pago fue simulado</p></aside><?php endif ?>
 <main id="contenido">
 <p class="migas noimprimir" data-solo-con-historial hidden><a href="#" data-atras><?= icono('flecha') ?>Volver</a></p>
