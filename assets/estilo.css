@@ -1018,3 +1018,54 @@ main a.boton.google:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
 }
 @media screen{:root[data-tema="oscuro"] .menu .liga:not(:hover){background:none;box-shadow:none}}
 @media screen and (prefers-color-scheme:dark){:root:not([data-tema="claro"]) .menu .liga:not(:hover){background:none;box-shadow:none}}
+
+/* ===== Panel en computadora (12 dic) =====
+   Solo pantallas de 721 px o más: el celular (barra inferior, hasta 720 px) se queda idéntico. */
+/* Tableta y ventanas medianas: el menú no cabía en una línea y se encimaba con el logo; ahora baja a su propio renglón */
+@media (min-width:721px) and (max-width:999px){
+  header.con-menu,header:has(.menu){flex-wrap:wrap;row-gap:6px;padding-bottom:8px}
+  header .menu{order:10;flex:1 0 100%;justify-content:center;flex-wrap:nowrap;gap:2px}
+  header .menu a,header .menu .liga{padding:0 8px;font-size:.86rem}
+  header .cuenta-menu>span{display:none}
+  header .negocio{max-width:40vw}
+  main.ancho{max-width:680px}
+}
+/* Computadoras chicas: el correo queda como ícono (con su nombre al pasar el mouse) para que quepa el nombre del negocio */
+@media (min-width:1000px) and (max-width:1279px){
+  .cuenta-menu>span{display:none}
+}
+@media (min-width:1000px){
+  /* Encabezado alineado con el contenido, en vez de pegado a las orillas de la pantalla */
+  header{padding-left:max(24px,calc((100vw - 1240px)/2 + 24px));padding-right:max(24px,calc((100vw - 1240px)/2 + 24px))}
+  header .negocio{max-width:260px}
+  /* Más ancho útil y columna izquierda de tamaño fijo: el resumen ya no se estira ni se aplasta */
+  main.ancho{max-width:1240px;padding:28px 24px 48px}
+  .escritorio{grid-template-columns:minmax(340px,400px) minmax(0,1fr);gap:24px}
+  .escritorio .col>section:last-child{margin-bottom:0}
+  /* Columna izquierda: aviso de prueba más compacto */
+  .modo-prueba{padding:18px 20px}
+  .modo-prueba h2{font-size:1rem;margin-bottom:6px}
+  .modo-prueba p{font-size:.92rem;line-height:1.45}
+  .tablero .grafica{margin-top:14px}
+  /* Por cobrar: título, recordatorio y buscador en una franja; filtros en una sola línea */
+  [data-cobranza]{padding:24px 28px}
+  [data-cobranza]>h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:1.2rem}
+  [data-cobranza] .recordar-fila{margin:6px 0 12px}
+  [data-cobranza] .chips{gap:8px;margin-top:12px}
+  /* Cada deuda en dos renglones: datos y saldo arriba; cobrar y acciones lado a lado abajo.
+     Antes eran cinco renglones por deuda y solo cabían tres en pantalla. */
+  [data-cobranza] article{display:grid;grid-template-columns:minmax(0,1fr);column-gap:16px;row-gap:10px;align-items:center;padding:18px 0}
+  [data-cobranza] article>*{min-width:0;margin:0}
+  [data-cobranza] .cobrar-fila input{flex:1 1 auto;min-width:0}
+  [data-cobranza] .acciones-deuda .accion{min-height:44px;padding:8px 14px}
+  [data-cobranza] .linea .nombre b{font-size:1.05rem}
+  [data-cobranza] .linea strong{font-size:1.2rem}
+}
+/* Pantallas anchas: cobrar y acciones de cada deuda en el mismo renglón */
+@media (min-width:1200px){
+  [data-cobranza] article{grid-template-columns:minmax(0,1fr) auto}
+  [data-cobranza] article>.linea,[data-cobranza] article>.apartado{grid-column:1/-1}
+  [data-cobranza] article>.cobrar-fila{grid-column:1;max-width:440px}
+  [data-cobranza] article>.acciones-deuda{grid-column:2;grid-template-columns:repeat(3,auto)}
+  [data-cobranza] article>.acciones-deuda:has(> details:only-child){grid-template-columns:auto}
+}
