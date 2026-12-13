@@ -1,0 +1,43 @@
+/* ===== Panel de computadora tipo tablero (13 dic) =====
+   Solo acomodo, con los mismos colores y estilos de siempre. Todo vive dentro de min-width:1000px:
+   el celular y la tableta no cambian nada.
+   Arriba, a todo lo ancho: el resumen en tres columnas (cifras | gráfica de 7 días | quién debe más).
+   Abajo: nueva deuda y cobros recientes a la izquierda; la lista por cobrar a la derecha. */
+@media (min-width:1000px){
+  main.ancho .escritorio{grid-template-columns:minmax(340px,400px) minmax(0,1fr);
+    grid-template-areas:"prueba prueba" "tablero tablero" "nueva lista" "recientes lista" "lab lista" ". lista";
+    grid-template-rows:auto auto auto auto auto 1fr;row-gap:0;column-gap:24px}
+  main.ancho .escritorio>.col{display:contents}
+  main.ancho .escritorio .modo-prueba{grid-area:prueba}
+  main.ancho .escritorio .tablero{grid-area:tablero}
+  main.ancho .escritorio .nueva{grid-area:nueva}
+  main.ancho .escritorio .recientes{grid-area:recientes}
+  main.ancho .escritorio .laboratorio{grid-area:lab;align-self:start}
+  main.ancho .escritorio [data-cobranza]{grid-area:lista;align-self:start}
+  main.ancho .escritorio>.col>*{margin-bottom:24px}
+
+  /* Aviso de modo de prueba: una franja baja en vez de una tarjeta alta */
+  main.ancho .modo-prueba{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:16px;row-gap:4px}
+  main.ancho .modo-prueba h2{margin:0}
+  main.ancho .modo-prueba>p{flex:1 1 420px}
+  main.ancho .modo-prueba details{flex:1 0 100%}
+
+  /* Resumen en tres columnas */
+  main.ancho .tablero{display:grid;grid-template-columns:minmax(230px,280px) minmax(0,1.25fr) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto;column-gap:24px;align-items:start;padding:24px 28px}
+  main.ancho .tablero .cifras{grid-column:1;grid-row:1/-1;grid-template-columns:1fr;gap:14px;margin:0;align-self:stretch;align-content:stretch}
+  main.ancho .tablero .cifras>div{justify-content:center}
+  main.ancho .tablero .cifras strong{font-size:2rem;line-height:2.5rem}
+  main.ancho .tablero .grafica{grid-column:2;grid-row:1/-1;margin:0;align-self:stretch;display:flex;flex-direction:column}
+  main.ancho .tablero .grafica .barras{flex:1 1 auto}
+  main.ancho .tablero .barra-zona{height:auto;min-height:150px;flex:1 1 auto}
+  main.ancho .tablero .barras li{justify-content:flex-end}
+  main.ancho .tablero>h2{grid-column:3;grid-row:1;margin:0 0 6px}
+  main.ancho .tablero .top{grid-column:3;grid-row:2;margin:0}
+  main.ancho .tablero .ver-todos{grid-column:3;grid-row:3}
+  main.ancho .tablero>p.vacio{grid-column:3;grid-row:1/-1;align-self:stretch;justify-content:center;margin:0}
+  /* Sin gráfica: las cifras y quién debe más se reparten el ancho */
+  main.ancho .tablero:not(:has(.grafica)){grid-template-columns:minmax(230px,280px) minmax(0,1fr)}
+  main.ancho .tablero:not(:has(.grafica))>h2,main.ancho .tablero:not(:has(.grafica)) .top,
+  main.ancho .tablero:not(:has(.grafica)) .ver-todos,main.ancho .tablero:not(:has(.grafica))>p.vacio{grid-column:2}
+}
