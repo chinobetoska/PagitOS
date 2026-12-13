@@ -464,6 +464,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </div></div>
 <?php endif ?>
 </main>
+<?php if (!$dentro || $registro): ?><footer class="pie-legal"><a href="privacidad.php">Privacidad</a> · <a href="terminos.php">Términos</a></footer><?php endif ?>
 <?php if ($dentro && !$registro && !$fatal): ?>
 <nav class="barra-inferior" aria-label="Accesos rápidos">
   <a href="index.php"<?= $actual('inicio') ?>><?= icono('casa') ?><span>Inicio</span></a>

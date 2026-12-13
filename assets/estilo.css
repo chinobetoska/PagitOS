@@ -1074,3 +1074,5 @@ main a.boton.google:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
 /* Caveat (manuscrita) solo donde luce: nombre de la marca y títulos de sección. Todo lo demás va en Inter. */
 header .sello-marca,h1,h2,.recibo .tope h1{font-family:var(--letra);font-weight:600}
 h2 .total,.grafica-tope h2{font-family:var(--letra-datos);font-weight:600}
+.pie-legal{max-width:480px;margin:0 auto;padding:0 16px 28px;text-align:center;font-size:.85rem;color:var(--gris)}
+.legal h2{font-size:1.05rem;margin:22px 0 6px}.legal ul{padding-left:20px}.legal li{margin:4px 0}
