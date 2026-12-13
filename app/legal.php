@@ -3,7 +3,7 @@
 require_once __DIR__ . '/web.php';
 
 // Correo de contacto de las paginas legales. Cambialo aqui cuando haya un correo de soporte propio.
-const LEGAL_CORREO = '[PENDIENTE: correo de contacto]';
+const LEGAL_CORREO = 'robertojuarezdelgadillo@gmail.com';
 const LEGAL_FECHA = '13 de diciembre de 2026';
 
 function paginaLegal(string $titulo, string $descripcion, string $otra, string $otraTitulo, callable $cuerpo): void {
