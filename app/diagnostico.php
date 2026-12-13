@@ -25,7 +25,11 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
     else $add('.env', 'APP_URL', 'ok', $url);
     $kl = strlen((string)($cfg['app_key'] ?? ''));
     $add('.env', 'APP_KEY', $kl >= 32 ? 'ok' : 'mal', $kl >= 32 ? "definida ($kl caracteres)" : 'falta o tiene menos de 32 caracteres');
-    $add('.env', 'PRINCIPAL_CORREO', ($cfg['principal_correo'] ?? '') !== '' ? 'ok' : 'aviso', ($cfg['principal_correo'] ?? '') !== '' ? 'definido' : 'vacío: cualquiera con la clave vieja podría reclamar el negocio 1');
+    $pc = (string)($cfg['principal_correo'] ?? '');
+    $crudo = trim((string)($cfg['principal_correo_crudo'] ?? $pc));
+    if ($crudo === '') $add('.env', 'PRINCIPAL_CORREO', 'aviso', 'vacío: cualquiera con la clave vieja podría reclamar el negocio 1');
+    elseif ($pc === '') $add('.env', 'PRINCIPAL_CORREO', 'mal', 'no se lee como correo: déjalo así, sin nada más en la línea: PRINCIPAL_CORREO="tu@correo.com"');
+    else $add('.env', 'PRINCIPAL_CORREO', 'ok', $pc);
     $add('.env', 'DEMO', empty($cfg['demo']) ? 'ok' : 'aviso', empty($cfg['demo']) ? 'apagado' : 'encendido: el reglamento no acepta cobros simulados');
     $add('.env', 'DEBUG', empty($cfg['debug']) ? 'ok' : 'aviso', empty($cfg['debug']) ? 'apagado' : 'encendido: apágalo antes de la entrega');
 
@@ -56,8 +60,12 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
             if (!$n) $add('Base', 'Negocio 1', 'mal', 'no existe: corre el SQL de multinegocio');
             elseif (($n['modo'] ?? '') !== 'real') $add('Base', 'Negocio 1', 'aviso', "modo '{$n['modo']}': entra con tu correo y la clave de UI_PASSWORD_HASH para reclamarlo (queda en 'real')");
             else $add('Base', 'Negocio 1', 'ok', "modo real ({$n['nombre']})");
-            $pc = strtolower(trim((string)($cfg['principal_correo'] ?? '')));
-            if ($n && $pc !== '' && strtolower((string)($n['correo'] ?? '')) !== $pc) $add('Base', 'Correo del negocio 1', 'aviso', 'no coincide con PRINCIPAL_CORREO');
+            // Solo informativo: PRINCIPAL_CORREO decide quien puede RECLAMAR el negocio 1 (una sola vez). Ya reclamado,
+            // se entra con el correo guardado en la base; los cobros reales dependen de PEY_NEGOCIOS_REALES (por id), no del correo.
+            $nc = strtolower(trim((string)($n['correo'] ?? '')));
+            if ($n && $nc === Cuentas::PENDIENTE) $add('Base', 'Correo del negocio 1', 'aviso', 'todavía sin dueño: entra con ' . ($pc ?: 'tu correo') . ' y la clave de UI_PASSWORD_HASH');
+            elseif ($n && $pc !== '' && $nc !== $pc) $add('Base', 'Correo del negocio 1', 'aviso', "en la base es $nc y PRINCIPAL_CORREO es $pc: se entra con el de la base");
+            elseif ($n && $pc !== '') $add('Base', 'Correo del negocio 1', 'ok', "$nc (igual a PRINCIPAL_CORREO)");
             if (!Conexion::esMongo($cfg)) {
                 $pdo = Conexion::abrir($cfg);
                 // Cada columna con el esquema de app/esquemas/ que la crea (mysql-, supabase- o sqlite-).

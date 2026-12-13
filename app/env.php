@@ -12,3 +12,11 @@ function leerEnv(string $ruta): array {
     }
     return $env;
 }
+
+// Correo del .env tolerante a errores comunes al editar a mano: comentario al final ("x@y.com  # dueno"),
+// comillas que no se quitaron por ese comentario, espacios y mayusculas. Devuelve '' si no queda un correo.
+function correoEnv(string $v): string {
+    $v = trim(preg_replace('/\s+#.*$/', '', $v));
+    $v = strtolower(trim($v, " \t\"'"));
+    return filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : '';
+}
