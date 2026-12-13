@@ -6,6 +6,7 @@ $baseOg = isset($cfg) && is_array($cfg) ? urlBase($cfg) : ''; ?>
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="assets/app.webmanifest">
+<link rel="preload" href="assets/fuentes/caveat.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fuentes/inter.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="apple-mobile-web-app-title" content="PagitOS">
 <meta name="mobile-web-app-capable" content="yes">
