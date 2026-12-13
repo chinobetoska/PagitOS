@@ -34,10 +34,17 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
 - Repositorio: https://github.com/chinobetoska/PagitOS
 
 ## Equipo: Ajolodevs
-- David Tenopala Solís - [PENDIENTE: ROL]
-- Pedro Roberto Juárez Delgadillo (GitHub `chinobetoska`) - [PENDIENTE: ROL]
-- Dylan Abimael Orejas Degante (GitHub `dylanogx-prg`) - [PENDIENTE: ROL]
-- Liam Jacob Martínez Huerta (GitHub `STYLO-SZN`) - [PENDIENTE: ROL]
+Roles según lo que cada quien subió al repositorio (commits y pull requests):
+- **Pedro Roberto Juárez Delgadillo** (GitHub `chinobetoska`) - Líder del proyecto y backend. Arquitectura en PHP,
+  integración con pey (QR CoDi, link de pago y webhooks firmados), capa de datos modular (MySQL, Supabase, SQLite y
+  MongoDB), registro multinegocio, conector MCP con OAuth para Claude, auditoría de seguridad, pruebas de punta a punta,
+  despliegue en Hostinger, logo y app instalable. Integró el trabajo del equipo en `main`.
+- **Liam Jacob Martínez Huerta** (GitHub `STYLO-SZN`) - Frontend y experiencia de usuario. Diseño premium y temas
+  claro/oscuro, botones y navegación en celular, accesibilidad, modo sin internet, estado de cuenta para el cliente,
+  pagos en efectivo y directorio de clientes, entrar con Google, pruebas en GitHub Actions y guion del video.
+- **Dylan Abimael Orejas Degante** (GitHub `dylanogx-prg`) - Confiabilidad de cobros. Bitácora de auditoría,
+  simulador de casos borde del webhook, seguimiento del cobro en vivo, filtros de cobranza y rediseño del comprobante.
+- **David Tenopala Solís** - [PENDIENTE: ROL] (no tiene commits ni pull requests en el repositorio).
 
 ## Infraestructura
 Todo corre en el entorno completo de **Hostinger**: su servidor web con PHP y su base MySQL (MariaDB 10.11).
