@@ -1,7 +1,7 @@
 // PagitOS sin internet. Solo guarda archivos publicos (estilos, scripts, fuente, iconos) y una pagina "Sin conexion".
 // Nunca guarda paginas con datos del negocio: index.php, recibos y el MCP siempre van a la red.
-var VERSION = 'pagitos-v3';
-var BASICOS = ['offline.html', 'assets/estilo.css', 'assets/tablero.css', 'assets/interfaz.js', 'assets/tema.js', 'assets/fuentes/inter.woff2',
+var VERSION = 'pagitos-v4';
+var BASICOS = ['offline.html', 'assets/estilo.css', 'assets/tablero.css', 'assets/interfaz.js', 'assets/tema.js', 'assets/fuentes/inter.woff2', 'assets/fuentes/caveat.woff2',
   'assets/favicon.svg', 'assets/mascota.svg', 'assets/icono-192.png', 'assets/icono-512.png'];
 
 self.addEventListener('install', function (ev) {
