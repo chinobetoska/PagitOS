@@ -3,14 +3,23 @@
   "short_name": "PagitOS",
   "description": "Anota lo que te deben y cóbralo con QR CoDi o link de pago.",
   "lang": "es-MX",
+  "dir": "ltr",
   "start_url": "../index.php",
   "scope": "../",
   "display": "standalone",
-  "background_color": "#0a1630",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#ffffff",
   "theme_color": "#0a1630",
+  "categories": ["finance", "business", "productivity"],
   "icons": [
-    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icono-mascara-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Clientes", "url": "../index.php?clientes", "icons": [{ "src": "icono-192.png", "sizes": "192x192" }] },
+    { "name": "Historial de cobros", "short_name": "Historial", "url": "../index.php?historial", "icons": [{ "src": "icono-192.png", "sizes": "192x192" }] }
   ]
 }
