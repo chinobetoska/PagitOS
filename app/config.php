@@ -26,10 +26,21 @@ return [
     // prohibe cobrar a favor de terceros: deja solo el negocio del equipo hasta que cada negocio tenga su propia llave.
     'negocios_reales'  => array_values(array_filter(array_map('intval', explode(',', $v('PEY_NEGOCIOS_REALES', '1'))))),
     'principal_correo' => correoEnv($v('PRINCIPAL_CORREO')), 'principal_correo_crudo' => $v('PRINCIPAL_CORREO'), // correo del dueno: solo el puede reclamar el negocio 1
+    // Entrar con Google: Client ID y secreto de Google Cloud (Credenciales > ID de cliente OAuth, tipo "Aplicacion web").
+    // URI de redireccion autorizada: APP_URL + /google.php. Sin estos datos el boton no aparece.
+    'google' => [
+        'client_id'     => $v('GOOGLE_CLIENT_ID'),
+        'client_secret' => $v('GOOGLE_CLIENT_SECRET'),
+        'auth_url'      => $v('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'),
+        'token_url'     => $v('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token'), // solo las pruebas lo cambian
+    ],
+    // Certificados para HTTPS saliente (pey y Google). Vacio = los del sistema. En Windows/XAMPP: ruta a cacert.pem
+    'ca_bundle'        => $v('CA_BUNDLE'),
     'pey' => [
         'url'            => $v('PEY_URL', 'https://api.pey.mx'),
         'api_key'        => $v('PEY_API_KEY'),
         'webhook_secret' => $v('PEY_WEBHOOK_SECRET'),
+        'ca_bundle'      => $v('CA_BUNDLE'),
     ],
     'bases' => [
         'mysql'    => $base('mysql', 'DB'),

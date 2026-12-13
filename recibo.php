@@ -24,7 +24,9 @@ try {
     $id = idDeCodigo(tipoRecibo($demo), $g('c'), (string)($cfg['app_key'] ?? ''));
     $repo = $demo ? (Demo::abrir($demo) ?? throw new ErrorNegocio('Este comprobante de demo ya expiró')) : Conexion::repositorio($cfg);
     $r = $repo->recibo($id) ?? throw new ErrorNegocio('No encontrado');
-    if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio('Este cobro todavía no tiene un pago registrado');
+    if ((int)$r['pagado_centavos'] <= 0) throw new ErrorNegocio($r['estado'] === 'cancelado' && esEfectivo(cobro($repo, $id))
+        ? 'Este comprobante fue anulado: el negocio corrigió un pago en efectivo registrado por error.'
+        : 'Este cobro todavía no tiene un pago registrado');
     $tardio = (int)(cobro($repo, $id)['pago_tardio'] ?? 0) === 1; // el pago llego despues de vencer o cancelarse el cobro
     $enlace = urlRecibo($cfg, $id, $demo);
 } catch (ErrorNegocio $x) {
@@ -34,7 +36,8 @@ try {
     http_response_code(500); $error = 'No se pudo consultar el comprobante, intenta más tarde.';
 }
 $negocio = $demo ? Demo::NEGOCIO : (string)(($r['negocio'] ?? '') ?: ($cfg['negocio'] ?? 'PagitOS'));
-$simulado = $demo || str_starts_with((string)($r['transaccion'] ?? ''), 'SIM-');
+$forma = formaDePago($r['transaccion'] ?? null);
+$simulado = $demo || $forma === 'simulado';
 ?>
 <!doctype html>
 <html lang="es">
@@ -48,18 +51,21 @@ $ogDesc = $r ? 'Pago recibido por ' . pesos($r['pagado_centavos']) . ' · ' . ($
 $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.'); return '<span class="cifra"><span class="signo">$</span>' . substr($t, 1, $p - 1) . '<span class="cent">' . substr($t, $p) . '</span></span>'; }; ?>
 <title><?= e($ogTitulo) ?></title>
 <meta name="description" content="<?= e($ogDesc) ?>">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="PagitOS">
-<meta property="og:locale" content="es_MX">
 <meta property="og:title" content="<?= e($ogTitulo) ?>">
 <meta property="og:description" content="<?= e($ogDesc) ?>">
 <meta name="theme-color" content="<?= $r ? '#059669' : '#0b1f44' ?>">
+<?php $sinOg = true; require __DIR__ . '/app/cabeza.php'; ?>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PagitOS">
+<meta property="og:locale" content="es_MX">
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 </head>
 <body>
-<header><b>🦎 PagitOS</b><small class="negocio">Comprobante digital</small></header>
-<?php if ($r && $simulado): ?><p class="sim">Comprobante de prueba: este pago fue simulado</p><?php endif ?>
-<main>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header><b><span class="sello-marca"><img class="logo" src="assets/mascota.svg" alt="" width="32" height="32">PagitOS</span></b><small class="negocio">Comprobante digital</small></header>
+<?php if ($r && $simulado): ?><aside aria-label="Comprobante de prueba"><p class="sim">Comprobante de prueba: este pago fue simulado</p></aside><?php endif ?>
+<main id="contenido">
+<p class="migas noimprimir" data-solo-con-historial hidden><a href="#" data-atras><?= icono('flecha') ?>Volver</a></p>
 <?php if ($error): ?>
   <section class="centro"><h1>Comprobante</h1><p class="aviso"><?= e($error) ?></p></section>
 <?php else: ?>
@@ -90,8 +96,8 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
         <dt>Fecha</dt><dd><?= e(fechaMx($r['pagado_en'])) ?></dd>
         <dt>Folio</dt><dd class="folio-num"><?= e($folio) ?></dd>
         <dt>Estado</dt><dd><?= $debe ? 'Abono parcial' : 'Liquidada' ?><?= $tardio ? ' · pago tardío' : '' ?></dd>
-        <dt>Forma de pago</dt><dd>CoDi / transferencia (pey)</dd>
-        <?php if (!$simulado && !empty($r['transaccion'])): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
+        <dt>Forma de pago</dt><dd><?= e($forma === 'efectivo' ? 'Efectivo' : 'CoDi / transferencia (pey)') ?></dd>
+        <?php if (!$simulado && $forma === 'pey'): ?><dt>Referencia</dt><dd class="folio-num"><?= e($r['transaccion']) ?></dd><?php endif ?>
       </dl>
       <div class="acciones-recibo noimprimir">
         <button type="button" class="sec" data-copiar="<?= e($folio) ?>" data-copiar-que="el folio">Copiar folio</button>

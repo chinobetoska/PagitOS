@@ -124,13 +124,13 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         return ['estado' => 'pendiente', '$or' => [['expira' => null], ['expira' => ['$gt' => $ahora]]]];
     }
     // Igual que en SQL: el minimo se compara con el saldo; en liquidadas, con el monto original.
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array {
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array {
         $donde = match ($estado) {
             'liquidadas' => ['saldo_centavos' => ['$lte' => 0], 'monto_centavos' => ['$gte' => $minimo]],
             'todas'      => ['saldo_centavos' => ['$gte' => $minimo]],
             default      => ['saldo_centavos' => ['$gt' => 0, '$gte' => $minimo]],
         };
-        $ds = $this->buscar('deudas', $this->f($donde + ['cliente' => new Regex(preg_quote($cliente), 'i')]), ['sort' => ['_id' => -1], 'limit' => 50]);
+        $ds = $this->buscar('deudas', $this->f($donde + ['cliente' => new Regex(preg_quote($cliente), 'i')]), ['sort' => ['_id' => -1], 'limit' => max(1, min(10000, $limite))]);
         $apartado = [];
         $ids = array_map(fn($d) => (int)$d['_id'], $ds);
         foreach ($ids ? $this->buscar('cobros', ['deuda_id' => ['$in' => $ids]] + self::vigente($ahora), ['projection' => ['deuda_id' => 1, 'monto_centavos' => 1]]) : [] as $c) {
@@ -138,7 +138,7 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         }
         return array_map(fn($d) => ['deuda_id' => (int)$d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'],
             'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'], 'creada' => $d['creada'] ?? null,
-            'apartado_centavos' => $apartado[(int)$d['_id']] ?? 0], $ds);
+            'apartado_centavos' => $apartado[(int)$d['_id']] ?? 0, 'telefono' => $d['telefono'] ?? null, 'vence' => $d['vence'] ?? null], $ds);
     }
     public function totalesCobros(int $ahora): array {
         $grupo = fn(string $col, array $filtro, string $campo, $id) => $this->comando(['aggregate' => $col, 'cursor' => new stdClass(), 'pipeline' => [
@@ -279,7 +279,8 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
         if (!$d) return null;
         $cs = $this->buscar('cobros', ['deuda_id' => $id], ['projection' => ['estado' => 1]]);
         $ps = $this->pagosDe(array_map(fn($c) => $c['_id'], $cs));
-        return ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'saldo_centavos' => (int)$d['saldo_centavos'],
+        return ['deuda_id' => $d['_id'], 'cliente' => $d['cliente'], 'concepto' => $d['concepto'], 'monto_centavos' => (int)$d['monto_centavos'], 'saldo_centavos' => (int)$d['saldo_centavos'],
+            'telefono' => $d['telefono'] ?? null, 'vence' => $d['vence'] ?? null,
             'pendientes' => count(array_filter($cs, fn($c) => $c['estado'] === 'pendiente')),
             'pagos' => count($ps), 'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps))];
     }
@@ -295,12 +296,87 @@ class RepositorioMongo extends BaseMongo implements Repositorio {
             'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps)),
             'pagado_en' => $max('creado'), 'transaccion' => $max('transaccion_id')];
     }
+    public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
+        $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['cliente' => $cliente, 'concepto' => $concepto, 'monto_centavos' => $monto, 'saldo_centavos' => $saldo]]));
+    }
+    public function extras(): bool { return true; } // MongoDB no necesita columnas nuevas
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
+        $this->escribir('deudas', fn($b) => $b->update($this->f(['_id' => $id]), ['$set' => ['telefono' => $telefono, 'vence' => $vence]]));
+    }
+    public function borrarPagos(int $cobroId): void {
+        if (!$this->uno('cobros', $this->f(['_id' => $cobroId]))) return; // no es de este negocio
+        $this->escribir('pagos', fn($b) => $b->delete(['cobro_id' => $cobroId], ['limit' => 0]));
+    }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio
         $cobros = array_map(fn($c) => $c['_id'], $this->buscar('cobros', ['deuda_id' => $id], ['projection' => ['_id' => 1]]));
         if ($cobros) $this->escribir('pagos', fn($b) => $b->delete(['cobro_id' => ['$in' => $cobros]], ['limit' => 0]));
         $this->escribir('cobros', fn($b) => $b->delete(['deuda_id' => $id], ['limit' => 0]));
         $this->escribir('deudas', fn($b) => $b->delete(['_id' => $id], ['limit' => 1]));
+    }
+
+    // Historial y reportes. Mismos filtros y campos que en SQL; los cruces se hacen en PHP.
+    private static function limite(array $f, int $def): int { return max(1, min(5000, (int)($f['limite'] ?? $def))); }
+    // Deudas del negocio por nombre exacto (sin distinguir mayusculas): [id => deuda]
+    private function deudasDeCliente(string $cliente): array {
+        $r = [];
+        foreach ($this->buscar('deudas', $this->f(['cliente' => new Regex('^' . preg_quote($cliente) . '$', 'i')]), ['projection' => ['cliente' => 1, 'concepto' => 1]]) as $d) $r[(int)$d['_id']] = $d;
+        return $r;
+    }
+    private function deudasPorId(array $ids): array {
+        $r = [];
+        foreach ($ids ? $this->buscar('deudas', ['_id' => ['$in' => array_values(array_unique($ids))]], ['projection' => ['cliente' => 1, 'concepto' => 1]]) : [] as $d) $r[(int)$d['_id']] = $d;
+        return $r;
+    }
+    public function historialCobros(array $f = []): array {
+        $filtro = [];
+        if (!empty($f['desde'])) $filtro['creado'] = ['$gte' => (string)$f['desde']];
+        if (!empty($f['estado'])) $filtro['estado'] = (string)$f['estado'];
+        $ds = null;
+        if (isset($f['cliente']) && $f['cliente'] !== '') {
+            $ds = $this->deudasDeCliente((string)$f['cliente']);
+            if (!$ds) return [];
+            $filtro['deuda_id'] = ['$in' => array_keys($ds)];
+        }
+        $cs = $this->buscar('cobros', $this->f($filtro), ['sort' => ['creado' => -1, '_id' => -1], 'limit' => self::limite($f, 200), 'projection' => ['qr_imagen' => 0]]);
+        $ds ??= $this->deudasPorId(array_map(fn($c) => (int)$c['deuda_id'], $cs));
+        $pagos = [];
+        foreach ($this->pagosDe(array_map(fn($c) => (int)$c['_id'], $cs)) as $p) $pagos[(int)$p['cobro_id']][] = $p;
+        $r = [];
+        foreach ($cs as $c) {
+            $d = $ds[(int)$c['deuda_id']] ?? null;
+            if (!$d) continue;
+            $ps = $pagos[(int)$c['_id']] ?? [];
+            $r[] = ['cobro_id' => (int)$c['_id'], 'deuda_id' => (int)$c['deuda_id'], 'monto_centavos' => (int)$c['monto_centavos'], 'estado' => $c['estado'],
+                'expira' => $c['expira'] ?? null, 'link_url' => $c['link_url'] ?? null, 'link_id' => $c['link_id'] ?? null, 'referencia' => $c['referencia'] ?? null,
+                'pago_tardio' => (int)($c['pago_tardio'] ?? 0), 'creado' => $c['creado'] ?? null, 'cliente' => $d['cliente'], 'concepto' => $d['concepto'],
+                'pagado_centavos' => array_sum(array_map(fn($p) => (int)$p['monto_centavos'], $ps)),
+                'pagado_en' => $ps ? max(array_column($ps, 'creado')) : null, 'transaccion' => $ps ? max(array_column($ps, 'transaccion_id')) : null];
+        }
+        return $r;
+    }
+    public function listarPagos(array $f = []): array {
+        // Los pagos no guardan negocio: primero los cobros del negocio (y del cliente, si se pide)
+        $filtroCobros = [];
+        if (isset($f['cliente']) && $f['cliente'] !== '') {
+            $ds = $this->deudasDeCliente((string)$f['cliente']);
+            if (!$ds) return [];
+            $filtroCobros['deuda_id'] = ['$in' => array_keys($ds)];
+        }
+        $cobros = [];
+        foreach ($this->buscar('cobros', $this->f($filtroCobros), ['projection' => ['deuda_id' => 1]]) as $c) $cobros[(int)$c['_id']] = (int)$c['deuda_id'];
+        if (!$cobros) return [];
+        $filtro = ['cobro_id' => ['$in' => array_keys($cobros)]] + (!empty($f['desde']) ? ['creado' => ['$gte' => (string)$f['desde']]] : []);
+        $ps = $this->buscar('pagos', $filtro, ['sort' => ['creado' => -1, '_id' => -1], 'limit' => self::limite($f, 500)]);
+        $ds = $this->deudasPorId(array_map(fn($p) => $cobros[(int)$p['cobro_id']], $ps));
+        $r = [];
+        foreach ($ps as $p) {
+            $d = $ds[$cobros[(int)$p['cobro_id']]] ?? null;
+            if (!$d) continue;
+            $r[] = ['pago_id' => (int)$p['_id'], 'cobro_id' => (int)$p['cobro_id'], 'deuda_id' => $cobros[(int)$p['cobro_id']], 'monto_centavos' => (int)$p['monto_centavos'],
+                'transaccion_id' => $p['transaccion_id'], 'creado' => $p['creado'] ?? null, 'cliente' => $d['cliente'], 'concepto' => $d['concepto']];
+        }
+        return $r;
     }
 
     // Transacciones de MongoDB: requieren replica set (Atlas siempre lo es).
@@ -476,5 +552,26 @@ class CuentasMongo extends BaseMongo implements Cuentas {
     public function revocarToken(int $negocioId, int $id): bool {
         return $this->escribir('tokens_mcp', fn($b) => $b->update(['_id' => $id, 'negocio_id' => $negocioId, 'revocado' => 0],
             ['$set' => ['revocado' => 1]]))->getModifiedCount() === 1;
+    }
+    public function googleDisponible(): bool { return true; } // MongoDB no necesita columnas nuevas
+    public function negocioPorGoogle(string $sub): ?array {
+        return self::fila($this->uno('negocios', ['google_sub' => $sub]), ['nombre', 'correo', 'modo']);
+    }
+    public function googleDe(int $id): ?string {
+        $s = $this->uno('negocios', ['_id' => $id])['google_sub'] ?? null;
+        return is_string($s) && $s !== '' ? $s : null;
+    }
+    public function vincularGoogle(int $id, string $sub): bool {
+        if ($this->negocioPorGoogle($sub)) return false; // un Google, un negocio
+        return $this->escribir('negocios', fn($b) => $b->update(['_id' => $id, 'google_sub' => null],
+            ['$set' => ['google_sub' => $sub]]))->getModifiedCount() === 1;
+    }
+    public function crearNegocioGoogle(string $nombre, string $correo, string $sub): int {
+        $this->principal();
+        if ($this->negocioPorGoogle($sub)) throw new ErrorNegocio('Esa cuenta de Google ya tiene un negocio');
+        $id = $this->siguienteId('negocios');
+        $this->escribir('negocios', fn($b) => $b->insert(['_id' => $id, 'nombre' => $nombre, 'correo' => $correo,
+            'password_hash' => '', 'modo' => 'simulado', 'google_sub' => $sub, 'creado' => self::ahora()]));
+        return $id;
     }
 }

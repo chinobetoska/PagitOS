@@ -7,7 +7,9 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/conexion/Conexion.php';
 require_once __DIR__ . '/datos/RepositorioSql.php';
 require __DIR__ . '/tools.php';
+require __DIR__ . '/web.php';
 require __DIR__ . '/tablero.php';
+require __DIR__ . '/reportes.php';
 $cfg = require (getenv('PAGITOS_CONFIG') ?: __DIR__ . '/config.php');
 $nombre = $argv[1] ?? Conexion::activa($cfg);
 
@@ -120,6 +122,16 @@ try {
     require_once __DIR__ . '/cuentas.php';
     $real = ['simulado' => false, 'negocios_reales' => [1]];
     $ok(!negocioSimulado($real, ['id' => 1, 'modo' => 'real']) && negocioSimulado($real, ['id' => 2, 'modo' => 'real']), 'solo PEY_NEGOCIOS_REALES cobra de verdad');
+    // Anular pago en efectivo: otro negocio no puede; el dueno regresa el saldo y borra el pago
+    $de = $repo->crearDeuda('Efectivo', 'Prueba', 500);
+    $ce = pagoEfectivo($repo, $de, 200);
+    try { anularEfectivo($otro, $ce); $ok(false, 'otro negocio no anula pagos ajenos'); }
+    catch (ErrorNegocio) { $ok($repo->saldo($de) === 300, 'otro negocio no anula pagos ajenos'); }
+    $otro->borrarPagos($ce);
+    $ok($repo->recibo($ce)['pagado_centavos'] == 200, 'borrarPagos de otro negocio no toca nada');
+    anularEfectivo($repo, $ce);
+    $ok($repo->saldo($de) === 500 && $repo->cobro($ce)['estado'] === 'cancelado' && $repo->recibo($ce)['pagado_centavos'] == 0, 'anularEfectivo regresa el saldo y borra el pago');
+    borrarDeuda($repo, $de);
     try { borrarDeuda($otro, $id); $ok(false, 'otro negocio no borra deudas ajenas'); }
     catch (ErrorNegocio) { $ok($repo->resumenDeuda($id) !== null, 'otro negocio no borra deudas ajenas'); }
     borrarDeuda($repo, $id);
@@ -147,6 +159,43 @@ try {
     $ok(count($t['top']) === 2 && strtolower($t['top'][0]['cliente']) === 'zeta' && $t['top'][0]['saldo_centavos'] === 7000 && $t['top'][0]['deudas'] === 2 && $t['top'][1]['cliente'] === 'Ana', 'tablero: quien debe mas');
     $ok(tablero($dos, time() + 86400 * 2)['cobrado_hoy_centavos'] === 0, 'tablero: cobrado hoy no cuenta pagos de ayer');
     $ok(tablero($uno) === $antes, 'tablero: el otro negocio no cambia');
+
+    // Pago en efectivo, historial, pagos por cliente y grafica (solo del negocio del repositorio)
+    $z = ejecutar($dos, true, 'registrar_deuda', ['cliente' => 'Zeta', 'concepto' => 'efectivo', 'monto_centavos' => 2000])['deuda_id'];
+    try { pagoEfectivo($dos, $z, 2500); $ok(false, 'efectivo no deja pagar mas que el saldo'); }
+    catch (ErrorNegocio) { $ok(true, 'efectivo no deja pagar mas que el saldo'); }
+    try { pagoEfectivo($uno, $z, 100); $ok(false, 'efectivo no toca deudas de otro negocio'); }
+    catch (ErrorNegocio) { $ok(true, 'efectivo no toca deudas de otro negocio'); }
+    $ce = pagoEfectivo($dos, $z, 1500);
+    $c = $dos->cobro($ce);
+    $ok($c['estado'] === 'pagado' && (int)$c['saldo_centavos'] === 500 && formaDePago($c['referencia']) === 'efectivo', 'pago en efectivo abona y queda pagado');
+    $ps = $dos->listarPagos(['cliente' => 'ZETA']);
+    $ok(count($ps) === 1 && (int)$ps[0]['monto_centavos'] === 1500 && formaDePago($ps[0]['transaccion_id']) === 'efectivo' && $ps[0]['cliente'] === 'Zeta', 'listarPagos por cliente sin importar mayusculas');
+    $ok(count($dos->listarPagos()) === 2 && !array_filter($uno->listarPagos(), fn($p) => (int)$p['cobro_id'] === $ce), 'listarPagos solo del negocio');
+    $h = $dos->historialCobros(['cliente' => 'zeta']);
+    $ok(count($h) === 1 && (int)$h[0]['pagado_centavos'] === 1500 && $h[0]['estado'] === 'pagado' && $h[0]['concepto'] === 'efectivo', 'historialCobros por cliente con lo pagado');
+    $ok(count($dos->historialCobros(['estado' => 'pagado'])) === 2 && $dos->historialCobros(['estado' => 'pendiente']) === [], 'historialCobros por estado');
+    $ok($dos->historialCobros(['desde' => gmdate('Y-m-d H:i:s', time() + 3600)]) === [], 'historialCobros desde una fecha');
+    $ok(cobradoPorDia($dos)['total_centavos'] === PRUEBA_CENTAVOS + 1500 && count(cobradoPorDia($dos)['dias']) === 7, 'grafica: cobrado de los 7 dias');
+    $f = fichaCliente($dos, 'ZETA');
+    $ok($f && count($f['deudas']) === 3 && $f['pagado_centavos'] === 1500 && $f['debe_centavos'] === 7500 && fichaCliente($uno, 'Zeta') === null, 'ficha del cliente solo de su negocio');
+    // Editar deuda, resumen del dia, cobros abiertos y recordatorios
+    $ok(editarDeuda($dos, $z, 'Zeta', 'efectivo editado', 3000) === true && (int)$dos->saldo($z) === 1500 && (int)$dos->resumenDeuda($z)['monto_centavos'] === 3000, 'editarDeuda mueve el saldo lo mismo que el monto');
+    try { editarDeuda($dos, $z, 'Zeta', 'x', 1000); $ok(false, 'editarDeuda no baja de lo pagado'); } catch (ErrorNegocio) { $ok(true, 'editarDeuda no baja de lo pagado'); }
+    try { editarDeuda($uno, $z, 'Otro', 'x', 5000); $ok(false, 'editarDeuda no toca deudas de otro negocio'); } catch (ErrorNegocio) { $ok(true, 'editarDeuda no toca deudas de otro negocio'); }
+    $ok(editarDeuda($dos, $z, 'Zeta', 'efectivo editado', 3000) === false, 'editarDeuda sin cambios no escribe');
+    $rd = resumenDelDia($dos);
+    $ok($rd['cobrado_hoy_centavos'] === PRUEBA_CENTAVOS + 1500 && $rd['pagos_hoy'] === 2 && str_starts_with($rd['resumen'], 'Hoy llevas'), 'resumenDelDia con lo cobrado hoy');
+    $ok(cobrosPorPagar($uno) === [] || !in_array('Zeta', array_column(cobrosPorPagar($uno), 'cliente'), true), 'cobrosPorPagar solo del negocio');
+    $hc = historialClienteAsistente($dos, 'zet');
+    $ok(($hc['cliente'] ?? '') === 'Zeta' && $hc['pagado_centavos'] === 1500, 'historial del cliente con parte del nombre');
+    $rs = recordatorios($dos, 'Mi tienda');
+    $ok(count(array_filter($rs, fn($r) => $r['cliente'] === 'Zeta')) === 1 && str_contains($rs[0]['mensaje'], 'Mi tienda'), 'recordatorios: un renglon por cliente');
+    // Mas de 50 deudas: pantallas y reportes las ven todas; el asistente sigue recibiendo 50
+    for ($k = 0; $k < 55; $k++) $dos->crearDeuda('Muchas', "d$k", 100);
+    $ok(count(fichaCliente($dos, 'Muchas')['deudas']) === 55 && fichaCliente($dos, 'Muchas')['debe_centavos'] === 5500, 'ficha con mas de 50 deudas');
+    $ok(array_values(array_filter(recordatorios($dos, ''), fn($r) => $r['cliente'] === 'Muchas'))[0]['saldo_centavos'] === 5500, 'recordatorios suman mas de 50 deudas');
+    $ok(count(buscarDeudas($dos, ['cliente' => 'Muchas'])['deudas']) === 50, 'el asistente recibe maximo 50');
 } catch (Throwable $e) {
     $ok(false, get_class($e) . ': ' . $e->getMessage());
 } finally {

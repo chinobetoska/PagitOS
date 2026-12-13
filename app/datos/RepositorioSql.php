@@ -6,6 +6,7 @@ require_once __DIR__ . '/Repositorio.php';
 
 class RepositorioSql implements Repositorio {
     private int $nivel = 0; // transacciones anidadas: solo la externa abre y cierra
+    private ?bool $extras = null;
 
     public function __construct(private PDO $db, private ?int $negocio = null) {}
 
@@ -34,7 +35,7 @@ class RepositorioSql implements Repositorio {
             WHERE saldo_centavos > 0 AND LOWER(cliente) LIKE LOWER(?) ESCAPE '!'{$this->n()} ORDER BY id LIMIT 20", ["%$n%"])->fetchAll();
     }
     // Solo lectura para el asistente. El minimo se compara con el saldo; en liquidadas, con el monto original.
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array {
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array {
         $n = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cliente);
         $donde = match ($estado) {
             'liquidadas' => 'd.saldo_centavos <= 0 AND d.monto_centavos >= ?',
@@ -42,8 +43,8 @@ class RepositorioSql implements Repositorio {
             default      => 'd.saldo_centavos > 0 AND d.saldo_centavos >= ?',
         };
         return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos, d.creada,
-            (SELECT COALESCE(SUM(c.monto_centavos),0) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente' AND (c.expira IS NULL OR c.expira > ?)) AS apartado_centavos
-            FROM deudas d WHERE LOWER(d.cliente) LIKE LOWER(?) ESCAPE '!' AND $donde{$this->n('d.')} ORDER BY d.id DESC LIMIT 50", [$ahora, "%$n%", $minimo])->fetchAll();
+            (SELECT COALESCE(SUM(c.monto_centavos),0) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente' AND (c.expira IS NULL OR c.expira > ?)) AS apartado_centavos{$this->colExtras()}
+            FROM deudas d WHERE LOWER(d.cliente) LIKE LOWER(?) ESCAPE '!' AND $donde{$this->n('d.')} ORDER BY d.id DESC LIMIT " . max(1, min(10000, $limite)), [$ahora, "%$n%", $minimo])->fetchAll();
     }
     public function totalesCobros(int $ahora): array {
         return $this->q("SELECT estado, COUNT(*) AS cobros, COALESCE(SUM(monto_centavos),0) AS total_centavos FROM cobros
@@ -156,7 +157,7 @@ class RepositorioSql implements Repositorio {
         $this->q('UPDATE deudas SET saldo_centavos = saldo_centavos - ? WHERE id = ?' . $this->n(), [$centavos, $deudaId]);
     }
     public function resumenDeuda(int $id): ?array {
-        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.saldo_centavos,
+        return $this->q("SELECT d.id AS deuda_id, d.cliente, d.concepto, d.monto_centavos, d.saldo_centavos{$this->colExtras()},
             (SELECT COUNT(*) FROM cobros c WHERE c.deuda_id = d.id AND c.estado = 'pendiente') AS pendientes,
             (SELECT COUNT(*) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagos,
             (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p JOIN cobros c ON c.id = p.cobro_id WHERE c.deuda_id = d.id) AS pagado_centavos
@@ -168,6 +169,32 @@ class RepositorioSql implements Repositorio {
             (SELECT MAX(p.creado) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_en,
             (SELECT MAX(p.transaccion_id) FROM pagos p WHERE p.cobro_id = c.id) AS transaccion
             FROM cobros c JOIN deudas d ON d.id = c.deuda_id LEFT JOIN negocios n ON n.id = c.negocio_id WHERE c.id = ?', [$cobroId])->fetch() ?: null;
+    }
+    public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void {
+        $this->q('UPDATE deudas SET cliente = ?, concepto = ?, monto_centavos = ?, saldo_centavos = ? WHERE id = ?' . $this->n(), [$cliente, $concepto, $monto, $saldo, $id]);
+    }
+    // Columnas opcionales (esquema *-clientes.sql). Se revisa una vez; dentro de una transaccion usa un savepoint
+    // para que en PostgreSQL una consulta fallida no aborte la transaccion.
+    public function extras(): bool {
+        if ($this->extras !== null) return $this->extras;
+        $sp = $this->db->inTransaction();
+        try {
+            if ($sp) $this->db->exec('SAVEPOINT pagitos_extras');
+            $this->db->query('SELECT telefono, vence FROM deudas WHERE 1 = 0');
+            if ($sp) $this->db->exec('RELEASE SAVEPOINT pagitos_extras');
+            return $this->extras = true;
+        } catch (PDOException) {
+            if ($sp) { try { $this->db->exec('ROLLBACK TO SAVEPOINT pagitos_extras'); } catch (PDOException) {} }
+            return $this->extras = false;
+        }
+    }
+    private function colExtras(): string { return $this->extras() ? ', d.telefono, d.vence' : ', NULL AS telefono, NULL AS vence'; }
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void {
+        if ($this->extras()) $this->q('UPDATE deudas SET telefono = ?, vence = ? WHERE id = ?' . $this->n(), [$telefono, $vence, $id]);
+    }
+    public function borrarPagos(int $cobroId): void {
+        if (!$this->cobro($cobroId)) return; // no es de este negocio
+        $this->q('DELETE FROM pagos WHERE cobro_id = ?', [$cobroId]);
     }
     public function borrarDeuda(int $id): void {
         if ($this->saldo($id) === null) return; // no es de este negocio
@@ -188,6 +215,27 @@ class RepositorioSql implements Repositorio {
             'cobrado_hoy_centavos' => (int)$h['total'], 'pagos_hoy' => (int)$h['pagos'],
             'top' => array_map(fn($r) => ['cliente' => $r['cliente'], 'saldo_centavos' => (int)$r['total'], 'deudas' => (int)$r['deudas']], $lista),
         ];
+    }
+    // Limite seguro para el historial y los reportes (CSV): de 1 a 5000 filas
+    private static function limite(array $f, int $def): int { return max(1, min(5000, (int)($f['limite'] ?? $def))); }
+    public function historialCobros(array $f = []): array {
+        $donde = ''; $p = [];
+        if (!empty($f['desde'])) { $donde .= ' AND c.creado >= ?'; $p[] = (string)$f['desde']; }
+        if (!empty($f['estado'])) { $donde .= ' AND c.estado = ?'; $p[] = (string)$f['estado']; }
+        if (isset($f['cliente']) && $f['cliente'] !== '') { $donde .= ' AND LOWER(d.cliente) = LOWER(?)'; $p[] = (string)$f['cliente']; }
+        return $this->q('SELECT c.id AS cobro_id, c.deuda_id, c.monto_centavos, c.estado, c.expira, c.link_url, c.link_id, c.referencia, c.pago_tardio, c.creado,
+            d.cliente, d.concepto,
+            (SELECT COALESCE(SUM(p.monto_centavos),0) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_centavos,
+            (SELECT MAX(p.creado) FROM pagos p WHERE p.cobro_id = c.id) AS pagado_en,
+            (SELECT MAX(p.transaccion_id) FROM pagos p WHERE p.cobro_id = c.id) AS transaccion
+            FROM cobros c JOIN deudas d ON d.id = c.deuda_id WHERE 1 = 1' . $donde . $this->n('c.') . ' ORDER BY c.creado DESC, c.id DESC LIMIT ' . self::limite($f, 200), $p)->fetchAll();
+    }
+    public function listarPagos(array $f = []): array {
+        $donde = ''; $p = [];
+        if (!empty($f['desde'])) { $donde .= ' AND p.creado >= ?'; $p[] = (string)$f['desde']; }
+        if (isset($f['cliente']) && $f['cliente'] !== '') { $donde .= ' AND LOWER(d.cliente) = LOWER(?)'; $p[] = (string)$f['cliente']; }
+        return $this->q('SELECT p.id AS pago_id, p.cobro_id, c.deuda_id, p.monto_centavos, p.transaccion_id, p.creado, d.cliente, d.concepto
+            FROM pagos p JOIN cobros c ON c.id = p.cobro_id JOIN deudas d ON d.id = c.deuda_id WHERE 1 = 1' . $donde . $this->n('c.') . ' ORDER BY p.creado DESC, p.id DESC LIMIT ' . self::limite($f, 500), $p)->fetchAll();
     }
     // SQLite: BEGIN IMMEDIATE toma el candado de escritura al inicio y evita SQLITE_BUSY a medio camino.
     // MySQL/PostgreSQL: transaccion normal; las filas se bloquean con saldo(..., true) y cobro(..., true).

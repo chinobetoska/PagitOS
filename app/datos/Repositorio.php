@@ -3,7 +3,7 @@
 interface Repositorio {
     public function crearDeuda(string $cliente, string $concepto, int $centavos): int;
     public function buscarDeudas(string $cliente): array;
-    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora): array; // estado: con_saldo, liquidadas o todas
+    public function filtrarDeudas(string $cliente, string $estado, int $minimo, int $ahora, int $limite = 50): array; // estado: con_saldo, liquidadas o todas
     public function totalesCobros(int $ahora): array; // por estado: pagado, pendiente vigente, preparado y 'por_cobrar' (deudas con saldo)
     public function saldo(int $deudaId, bool $bloquear = false): ?int;
     public function pendiente(int $deudaId): int;
@@ -28,7 +28,16 @@ interface Repositorio {
     public function resumenDeuda(int $id): ?array;
     public function recibo(int $cobroId): ?array; // comprobante publico (busca sin negocio: llega con codigo firmado)
     public function borrarDeuda(int $id): void;
+    public function borrarPagos(int $cobroId): void; // al anular un pago en efectivo capturado por error
+    public function extras(): bool; // la base tiene telefono y vence en deudas (esquema *-clientes.sql)
+    public function guardarExtras(int $id, ?string $telefono, ?string $vence): void; // sin extras no hace nada
+    public function editarDeuda(int $id, string $cliente, string $concepto, int $monto, int $saldo): void;
     public function transaccion(callable $fn): mixed;
     // Tablero del negocio: por cobrar, cobrado desde $desdeUtc ('Y-m-d H:i:s' UTC) y los clientes que mas deben.
     public function tablero(string $desdeUtc, int $top = 5): array;
+    // Historial y reportes (solo lectura). Filtros opcionales: desde (UTC 'Y-m-d H:i:s'), estado, cliente (nombre exacto, sin
+    // distinguir mayusculas) y limite. Cada cobro trae cliente, concepto, pagado_centavos, pagado_en y transaccion.
+    public function historialCobros(array $filtro = []): array;
+    // Pagos registrados (pey, simulados y en efectivo) con cliente y concepto. Filtros: desde, cliente y limite.
+    public function listarPagos(array $filtro = []): array;
 }

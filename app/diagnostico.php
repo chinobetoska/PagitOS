@@ -68,10 +68,30 @@ function diagnosticoPey(array $cfg, bool $red = false, ?string $hostActual = nul
             elseif ($n && $pc !== '') $add('Base', 'Correo del negocio 1', 'ok', "$nc (igual a PRINCIPAL_CORREO)");
             if (!Conexion::esMongo($cfg)) {
                 $pdo = Conexion::abrir($cfg);
-                foreach (['cobros' => 'idempotency_key, pago_tardio, link_id, link_url, negocio_id', 'bitacora' => 'negocio_id'] as $t => $cols) {
-                    try { $pdo->query("SELECT $cols FROM $t WHERE 1 = 0"); $add('Base', "Tabla $t", 'ok', 'columnas al día'); }
-                    catch (PDOException) { $add('Base', "Tabla $t", 'mal', 'faltan columnas: corre pagitos-sql/3-dx-*.sql'); }
+                // Cada columna con el esquema de app/esquemas/ que la crea (mysql-, supabase- o sqlite-).
+                $columnas = [
+                    'cobros' => ['idempotency_key' => 'resiliencia', 'pago_tardio' => 'resiliencia', 'link_url' => 'link', 'link_id' => 'link-id', 'negocio_id' => 'multinegocio'],
+                    'bitacora' => ['negocio_id' => 'bitacora'],
+                ];
+                foreach ($columnas as $t => $cols) {
+                    $faltan = [];
+                    foreach ($cols as $col => $esq) {
+                        try { $pdo->query("SELECT $col FROM $t WHERE 1 = 0"); } catch (PDOException) { $faltan[$esq][] = $col; }
+                    }
+                    if (!$faltan) { $add('Base', "Tabla $t", 'ok', 'columnas al día'); continue; }
+                    $pistas = [];
+                    foreach ($faltan as $esq => $cs) $pistas[] = implode(', ', $cs) . " (app/esquemas/*-$esq.sql)";
+                    $add('Base', "Tabla $t", 'mal', 'faltan columnas: ' . implode('; ', $pistas));
                 }
+                // Opcionales: sin ellas la app funciona y solo esconde telefono y fecha limite
+                try { $pdo->query('SELECT telefono, vence FROM deudas WHERE 1 = 0'); $add('Base', 'Teléfono y fecha límite', 'ok', 'activos'); }
+                catch (PDOException) { $add('Base', 'Teléfono y fecha límite', 'aviso', 'opcional: importa app/esquemas/*-clientes.sql para activarlos'); }
+                $col = Conexion::cuentas($cfg)->googleDisponible();
+                $id = ($cfg['google']['client_id'] ?? '') !== '' && ($cfg['google']['client_secret'] ?? '') !== '';
+                if ($col && $id) $add('Base', 'Entrar con Google', 'ok', 'activo. URI de redirección en Google Cloud: ' . rtrim((string)($cfg['app_url'] ?? ''), '/') . '/google.php');
+                elseif (!$col && !$id) $add('Base', 'Entrar con Google', 'aviso', 'opcional: importa app/esquemas/*-google.sql y pon GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el .env');
+                elseif (!$col) $add('Base', 'Entrar con Google', 'mal', 'hay Client ID pero falta la columna google_sub: importa app/esquemas/*-google.sql');
+                else $add('Base', 'Entrar con Google', 'aviso', 'la base está lista; falta GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el .env');
             }
             $sueltos = array_slice(array_reverse(Conexion::repositorio($cfg)->bitacora(null, null)), 0, 5);
             foreach ($sueltos as $ev) {

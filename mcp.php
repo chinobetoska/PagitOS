@@ -5,6 +5,8 @@ require __DIR__ . '/app/tools.php';
 require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/oauth.php';
+require __DIR__ . '/app/tablero.php';
+require __DIR__ . '/app/reportes.php';
 
 function salir(int $http, ?array $body = null): void {
     http_response_code($http);
@@ -21,11 +23,28 @@ function falla($id, int $cod, string $msg, int $http = 200): void {
 
 // Enlaces para el asistente. El MCP solo usa la base real: nunca resuelve ni genera enlaces de un demo.
 // El asistente solo prepara: la confirmacion ocurre en la pantalla con sesion iniciada.
-function conEnlaces(array $cfg, string $nombre, array $r): array {
+function conEnlaces(array $cfg, string $nombre, array $r, int $negocio = 0): array {
     if ($nombre === 'preparar_cobro' && isset($r['cobro_id'])) {
         try { $r['aprobar_url'] = urlAprobar($cfg, (int)$r['cobro_id']); } catch (RuntimeException) { return $r; } // sin APP_KEY no hay enlace
         $r['resumen'] = 'Cobro #' . $r['cobro_id'] . ' preparado: ' . $r['cliente'] . ' · ' . pesos($r['monto_centavos']) . ' (' . $r['concepto'] . '). Saldo de la deuda: ' . pesos($r['saldo_centavos']) . '.';
         $r['siguiente'] = 'Muestra el resumen y pide al usuario abrir aprobar_url para confirmar el cobro en PagitOS. No lo confirmes tu.';
+    }
+    if ($nombre === 'cancelar_cobro' && ($r['cancelado'] ?? null) === false) {
+        try { $r['cancelar_url'] = urlAprobar($cfg, (int)$r['cobro_id']) . '&para=cancelar'; } catch (RuntimeException) {}
+    }
+    if ($nombre === 'registrar_pago_efectivo' && isset($r['cobro_id'])) {
+        try { $r['recibo_url'] = urlRecibo($cfg, (int)$r['cobro_id'], null); } catch (RuntimeException) {}
+    }
+    if ($nombre === 'cobros_pendientes') {
+        foreach ($r['cobros'] as &$c) { try { if ($c['estado'] === 'preparado') $c['aprobar_url'] = urlAprobar($cfg, $c['cobro_id']); } catch (RuntimeException) {} }
+        unset($c);
+    }
+    if ($nombre === 'historial_cliente' && isset($r['cliente'])) {
+        try { $r['estado_cuenta_url'] = urlCuenta($cfg, $negocio, $r['cliente'], null); } catch (RuntimeException) {}
+    }
+    if ($nombre === 'historial_cliente' && isset($r['pagos'])) {
+        foreach ($r['pagos'] as &$p) { try { $p['recibo_url'] = urlRecibo($cfg, $p['cobro_id'], null); } catch (RuntimeException) {} }
+        unset($p);
     }
     if ($nombre === 'resumen_cobranza' && isset($r['recientes'])) {
         foreach ($r['recientes'] as &$c) {
@@ -92,7 +111,11 @@ switch ($m['method']) {
             $sim = $modo();
             $repo = Conexion::repositorio($cfg, negocio: $negocioId);
             $nombre = (string)($p['name'] ?? '');
-            $r = conEnlaces($cfg, $nombre, ejecutar($repo, $sim, $nombre, (array)($p['arguments'] ?? [])));
+            $args = (array)($p['arguments'] ?? []);
+            $r = conEnlaces($cfg, $nombre, $nombre === 'texto_recordatorio' // necesita el nombre del negocio para el mensaje
+                ? textoRecordatorio($repo, texto($args, 'cliente', 100), (string)(($cuentas ??= Conexion::cuentas($cfg))->negocio($negocioId)['nombre'] ?? ''),
+                    fn(string $c): string => urlCuenta($cfg, $negocioId, $c, null))
+                : ejecutar($repo, $sim, $nombre, $args), $negocioId);
             ok($id, ['content' => [['type' => 'text', 'text' => json_encode($r, JSON_UNESCAPED_UNICODE)]]]);
         } catch (ErrorNegocio $e) {
             ok($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);

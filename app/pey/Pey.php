@@ -3,6 +3,11 @@
 class Pey {
     public function __construct(private array $cfg) {}
 
+    // CA_BUNDLE en el .env: certificados propios (p. ej. cacert.pem en Windows/XAMPP, donde curl no trae los del sistema)
+    private function certificados($h): void {
+        if (($this->cfg['ca_bundle'] ?? '') !== '') curl_setopt($h, CURLOPT_CAINFO, $this->cfg['ca_bundle']);
+    }
+
     // Idempotency-Key va como cabecera: si pey la ignora no pasa nada; si la soporta, un reintento devuelve el mismo cobro.
     private function llamar(string $ruta, array $cuerpo, ?string $llave = null): array {
         if (empty($this->cfg['api_key'])) throw new RuntimeException('Falta PEY_API_KEY en el .env');
@@ -13,6 +18,7 @@ class Pey {
                 $llave !== null ? ["Idempotency-Key: $llave"] : []),
             CURLOPT_POSTFIELDS => json_encode($cuerpo, JSON_UNESCAPED_UNICODE),
         ]);
+        $this->certificados($h);
         $texto = curl_exec($h);
         $http = curl_getinfo($h, CURLINFO_RESPONSE_CODE);
         $r = json_decode((string)$texto, true);
@@ -60,6 +66,7 @@ class Pey {
                 return strlen($linea);
             },
         ]);
+        $this->certificados($h);
         curl_exec($h);
         $http = (int)curl_getinfo($h, CURLINFO_RESPONSE_CODE);
         return ['http' => $http, 'fecha' => $fecha, 'error' => $http === 0 ? curl_error($h) : null];
