@@ -2,11 +2,12 @@
    Solo acomodo, con los mismos colores y estilos de siempre. Todo vive dentro de min-width:1000px:
    el celular y la tableta no cambian nada.
    Arriba, a todo lo ancho: el resumen en tres columnas (cifras | gráfica de 7 días | quién debe más).
-   Abajo: nueva deuda y cobros recientes a la izquierda; la lista por cobrar a la derecha. */
+   Abajo: nueva deuda a la izquierda y la lista por cobrar a la derecha; los cobros recientes a todo lo ancho
+   (o bajo nueva deuda cuando la lista por cobrar es lo bastante alta). */
 @media (min-width:1000px){
   main.ancho .escritorio{grid-template-columns:minmax(340px,400px) minmax(0,1fr);
-    grid-template-areas:"prueba prueba" "tablero tablero" "nueva lista" "recientes lista" "lab lista" ". lista";
-    grid-template-rows:auto auto auto auto auto 1fr;row-gap:0;column-gap:24px}
+    grid-template-areas:"prueba prueba" "tablero tablero" "nueva lista" "recientes recientes" "lab lab";
+    grid-template-rows:auto auto auto auto auto;row-gap:0;column-gap:24px}
   main.ancho .escritorio>.col{display:contents}
   main.ancho .escritorio .modo-prueba{grid-area:prueba}
   main.ancho .escritorio .tablero{grid-area:tablero}
@@ -15,6 +16,17 @@
   main.ancho .escritorio .laboratorio{grid-area:lab;align-self:start}
   main.ancho .escritorio [data-cobranza]{grid-area:lista;align-self:start}
   main.ancho .escritorio>.col>*{margin-bottom:24px}
+  /* ¿Dónde van los cobros recientes? Depende de qué tan alta sea cada lado (cada deuda mide ~2 veces un cobro):
+     - Si la lista por cobrar alcanza a cubrir nueva deuda + cobros recientes, estos siguen abajo de nueva deuda (izquierda).
+     - Si no (lista corta, muchos cobros), se iría un hueco enorme a la derecha: los cobros recientes pasan abajo,
+       a todo lo ancho, en tarjetas de 3 a 5 columnas, y nueva deuda acompaña al bajar. */
+  main.ancho .escritorio:is(:has([data-cobranza] article:nth-of-type(6)),:has([data-cobranza] article:nth-of-type(5)):not(:has(.recientes .item:nth-of-type(8))),:has([data-cobranza] article:nth-of-type(4)):not(:has(.recientes .item:nth-of-type(6))),:has([data-cobranza] article:nth-of-type(3)):not(:has(.recientes .item:nth-of-type(4))),:has([data-cobranza] article:nth-of-type(2)):not(:has(.recientes .item:nth-of-type(2)))){
+    grid-template-areas:"prueba prueba" "tablero tablero" "nueva lista" "recientes lista" "lab lista" ". lista";
+    grid-template-rows:auto auto auto auto auto 1fr}
+  main.ancho .escritorio:not(:is(:has([data-cobranza] article:nth-of-type(6)),:has([data-cobranza] article:nth-of-type(5)):not(:has(.recientes .item:nth-of-type(8))),:has([data-cobranza] article:nth-of-type(4)):not(:has(.recientes .item:nth-of-type(6))),:has([data-cobranza] article:nth-of-type(3)):not(:has(.recientes .item:nth-of-type(4))),:has([data-cobranza] article:nth-of-type(2)):not(:has(.recientes .item:nth-of-type(2))))) .nueva{position:sticky;top:92px;align-self:start}
+  main.ancho .escritorio:not(:is(:has([data-cobranza] article:nth-of-type(6)),:has([data-cobranza] article:nth-of-type(5)):not(:has(.recientes .item:nth-of-type(8))),:has([data-cobranza] article:nth-of-type(4)):not(:has(.recientes .item:nth-of-type(6))),:has([data-cobranza] article:nth-of-type(3)):not(:has(.recientes .item:nth-of-type(4))),:has([data-cobranza] article:nth-of-type(2)):not(:has(.recientes .item:nth-of-type(2))))) .recientes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));column-gap:20px;row-gap:12px;align-items:start}
+  main.ancho .escritorio:not(:is(:has([data-cobranza] article:nth-of-type(6)),:has([data-cobranza] article:nth-of-type(5)):not(:has(.recientes .item:nth-of-type(8))),:has([data-cobranza] article:nth-of-type(4)):not(:has(.recientes .item:nth-of-type(6))),:has([data-cobranza] article:nth-of-type(3)):not(:has(.recientes .item:nth-of-type(4))),:has([data-cobranza] article:nth-of-type(2)):not(:has(.recientes .item:nth-of-type(2))))) .recientes>h2{grid-column:1/-1;margin-bottom:4px}
+  main.ancho .escritorio:not(:is(:has([data-cobranza] article:nth-of-type(6)),:has([data-cobranza] article:nth-of-type(5)):not(:has(.recientes .item:nth-of-type(8))),:has([data-cobranza] article:nth-of-type(4)):not(:has(.recientes .item:nth-of-type(6))),:has([data-cobranza] article:nth-of-type(3)):not(:has(.recientes .item:nth-of-type(4))),:has([data-cobranza] article:nth-of-type(2)):not(:has(.recientes .item:nth-of-type(2))))) .recientes .item{margin:0;padding:12px 14px;border:1px solid var(--borde);box-shadow:none}
 
   /* Aviso de modo de prueba: una franja baja en vez de una tarjeta alta */
   main.ancho .modo-prueba{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:16px;row-gap:4px}
