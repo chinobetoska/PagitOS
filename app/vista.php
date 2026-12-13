@@ -438,7 +438,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   </form></section>
   <?php if ($recientes): ?><section class="recientes"><h2>Cobros recientes</h2>
   <?php foreach ($recientes as $c): ?>
-    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
+    <a class="linea item" href="index.php?cobro=<?= e($c['codigo']) ?>"><span class="avatar" aria-hidden="true"><?= e(mb_strtoupper(mb_substr(trim((string)$c['cliente']), 0, 1)) ?: '?') ?></span><span><?= e($c['cliente']) ?><br><?php [$et, $cl] = estadoVisible($c); ?><span class="estado <?= e($cl) ?>"><?= iconoEstado($cl) ?><span><?= e($et) ?></span></span></span><strong><?= pesos($c['monto_centavos']) ?></strong></a>
   <?php endforeach ?></section><?php endif ?>
   </div><div class="col col-der">
   <?php $etiquetasTipo = ['pendiente' => 'Pendiente', 'parcial' => 'Abono parcial', 'reserva' => 'Con reserva', 'liquidada' => 'Liquidada']; ?>
