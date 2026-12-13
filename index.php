@@ -38,8 +38,13 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame
 $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
 
 function centavos(string $v): int {
-    if (!preg_match('/^(\d{1,6})(?:[.,](\d{1,2}))?$/', trim($v), $m)) throw new ErrorNegocio('Escribe un monto válido, por ejemplo 80 o 80.50');
-    return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
+    // Acepta lo que se escribe a mano: "$80", "80.50", "80,50" y miles con coma ("1,000" o "1,000.50")
+    $v = preg_replace('/^\$\s*/', '', trim($v));
+    if (preg_match('/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/', $v)) $v = str_replace(',', '', $v);
+    if (!preg_match('/^(\d{1,6})(?:[.,](\d{1,2}))?$/', $v, $m)) throw new ErrorNegocio('Escribe un monto válido, por ejemplo 80 o 80.50');
+    $c = (int)$m[1] * 100 + (int)str_pad($m[2] ?? '', 2, '0');
+    if ($c <= 0) throw new ErrorNegocio('El monto debe ser mayor a $0');
+    return $c;
 }
 function ir(string $a = ''): void { header("Location: index.php$a", true, 303); exit; }
 function json(int $http, array $b): void {
@@ -235,8 +240,9 @@ if ($dentro) {
                 $_SESSION['token_nuevo'] = nuevoTokenMcp($cuentas, $negocioId, $str($_POST, 'nombre'));
                 $_SESSION['aviso'] = 'Token creado. Cópialo ahora: no se volverá a mostrar.';
             } else {
-                $cuentas->revocarToken($negocioId, (int)$str($_POST, 'token_id'));
-                $_SESSION['aviso'] = 'Token revocado';
+                $revocado = $cuentas->revocarToken($negocioId, (int)$str($_POST, 'token_id'));
+                $_SESSION['aviso'] = $revocado ? 'Token revocado' : 'Ese token ya estaba revocado o no existe';
+                if (!$revocado) $_SESSION['error'] = true;
             }
             ir('?claude');
         }

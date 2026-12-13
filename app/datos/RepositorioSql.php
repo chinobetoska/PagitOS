@@ -123,10 +123,10 @@ class RepositorioSql implements Repositorio {
     }
     public function bitacora(?int $cobroId, ?int $deudaId = null): array {
         $this->asegurarBitacora();
-        // Por cobro, por deuda o, sin ninguno, los eventos sueltos (webhooks rechazados); maximo 500.
+        // Por cobro, por deuda o, sin ninguno, los eventos sueltos (webhooks rechazados): los 500 mas recientes, en orden.
         // Con negocio solo ve sus eventos: los sueltos (negocio_id NULL) quedan fuera.
         [$donde, $p] = $cobroId !== null ? ['cobro_id = ?', [$cobroId]] : ($deudaId !== null ? ['deuda_id = ?', [$deudaId]] : ['cobro_id IS NULL AND deuda_id IS NULL', []]);
-        return $this->q("SELECT id, cobro_id, deuda_id, evento, estado_de, estado_a, monto_centavos, detalle, momento FROM bitacora WHERE $donde{$this->n()} ORDER BY id LIMIT 500", $p)->fetchAll();
+        return array_reverse($this->q("SELECT id, cobro_id, deuda_id, evento, estado_de, estado_a, monto_centavos, detalle, momento FROM bitacora WHERE $donde{$this->n()} ORDER BY id DESC LIMIT 500", $p)->fetchAll());
     }
     // Crea la bitacora si falta, SIEMPRE fuera de transaccion: en MySQL un DDL hace COMMIT implicito
     // y en PostgreSQL una consulta fallida aborta la transaccion en curso.

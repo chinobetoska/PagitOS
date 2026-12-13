@@ -201,6 +201,11 @@ try {
     $ok(aviso($r['cuerpo']) === 'Deuda guardada' && str_contains($r['cuerpo'], 'Doña Lupe'), 'registrar deuda con centavos');
     $r = $beto->post('registrar', ['cliente' => 'X', 'concepto' => 'Y', 'monto' => '12.345']);
     $ok(str_contains(aviso($r['cuerpo']), 'monto válido'), 'monto con 3 decimales rechazado');
+    $r = $beto->post('registrar', ['cliente' => 'X', 'concepto' => 'Y', 'monto' => '0']);
+    $ok(str_contains(aviso($r['cuerpo']), 'mayor a $0'), 'monto en cero con mensaje claro');
+    $r = $beto->post('registrar', ['cliente' => 'Miles', 'concepto' => 'Formato', 'monto' => '$1,000.50']);
+    $ok(aviso($r['cuerpo']) === 'Deuda guardada' && (int)$fila("SELECT monto_centavos AS m FROM deudas WHERE cliente = 'Miles'")['m'] === 100050, 'monto con $ y miles con coma');
+    $db->exec("DELETE FROM deudas WHERE cliente = 'Miles'");
     $r = $beto->post('registrar', ['cliente' => '<script>alert(1)</script>', 'concepto' => 'XSS', 'monto' => '1']);
     $ok(!str_contains($r['cuerpo'], '<script>alert(1)') && str_contains($r['cuerpo'], '&lt;script&gt;'), 'nombre con HTML se muestra escapado');
     $deudaLupe = (int)$fila("SELECT id FROM deudas WHERE cliente = 'Doña Lupe'")['id'];
