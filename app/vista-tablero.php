@@ -11,7 +11,7 @@
   </section>
 <?php endif ?>
 <?php if (!empty($tablero)): ?>
-  <section class="tablero" aria-label="Resumen del negocio">
+  <section class="tablero" aria-label="Resumen del negocio" data-panel>
     <div class="cifras">
       <div><small>Por cobrar</small><strong><?= pesos($tablero['por_cobrar_centavos']) ?></strong><small><?= (int)$tablero['clientes'] ?> cliente<?= (int)$tablero['clientes'] === 1 ? '' : 's' ?></small></div>
       <div><small>Cobrado hoy</small><strong><?= pesos($tablero['cobrado_hoy_centavos']) ?></strong><small><?= (int)$tablero['pagos_hoy'] ?> pago<?= (int)$tablero['pagos_hoy'] === 1 ? '' : 's' ?></small></div>

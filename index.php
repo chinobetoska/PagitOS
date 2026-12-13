@@ -31,7 +31,10 @@ if (!empty($_SESSION['dentro']) && time() - (int)($_SESSION['visto'] ?? time()) 
     session_unset(); session_regenerate_id(true);
     $_SESSION['aviso'] = $esDemo ? 'Tu demo se cerró por inactividad. Abre uno nuevo.' : 'Tu sesión se cerró por inactividad. Entra de nuevo.';
 }
-$_SESSION['visto'] = time();
+// El refresco automatico del panel (assets/panel.js) manda X-Pagitos-Refresco: no cuenta como actividad
+// (la sesion se sigue cerrando por inactividad) y no se lleva los avisos pendientes.
+$refresco = ($_SERVER['HTTP_X_PAGITOS_REFRESCO'] ?? '') === '1';
+if (!$refresco || !isset($_SESSION['visto'])) $_SESSION['visto'] = time();
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'");
@@ -433,7 +436,7 @@ if ($dentro) {
 }
 $aviso = $_SESSION['aviso'] ?? null; $avisoError = !empty($_SESSION['error']);
 $borrador = is_array($_SESSION['borrador'] ?? null) ? $_SESSION['borrador'] : [];
-unset($_SESSION['aviso'], $_SESSION['error'], $_SESSION['borrador']);
+if ($refresco) $aviso = null; else unset($_SESSION['aviso'], $_SESSION['error'], $_SESSION['borrador']);
 $b = fn(string $k): string => is_string($borrador[$k] ?? null) ? $borrador[$k] : '';
 $extrasOn = false;
 try { $extrasOn = $repo instanceof Repositorio && $repo->extras(); } catch (Throwable) {}

@@ -10,6 +10,7 @@
 <?php require __DIR__ . '/cabeza.php'; ?>
 <link rel="stylesheet" href="<?= e(asset('estilo.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('tablero.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset('panel.css')) ?>">
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
@@ -472,7 +473,7 @@ $cifra = static function ($c): string { $t = pesos((int)$c); $p = strrpos($t, '.
   <a href="index.php?recordatorios"<?= $actual('recordatorios') ?>><?= icono('campana') ?><span>Recordar</span></a>
 </nav>
 <?php endif ?>
-<?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza', 'interfaz'] as $js): ?>
+<?php foreach (['qrcode', 'qr', 'copiar', 'compartir', 'estado', 'bitacora', 'cobranza', 'interfaz', 'panel'] as $js): ?>
 <script src="<?= e(asset("$js.js")) ?>" defer></script>
 <?php endforeach ?>
 </body>
