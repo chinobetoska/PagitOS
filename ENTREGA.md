@@ -1,6 +1,6 @@
 # PagitOS: entrega de la hackatón
 
-> Borrador. Llena lo que está entre `[...]` antes de entregar y borra la sección que no aplique (A o B).
+> Borrador. Falta llenar lo marcado `[PENDIENTE]` antes de entregar.
 > Cierre: 12 dic 2026, 23:59 hora del centro.
 
 ## Qué es
@@ -30,15 +30,41 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
 ## Enlaces
 - Sitio: https://pagitos.chinobetoska.com
 - Conector para Claude: `https://pagitos.chinobetoska.com/mcp.php` (OAuth o token del menú "Claude")
-- Video: [URL DEL VIDEO]
+- Video: [PENDIENTE: URL DEL VIDEO]
 - Repositorio: https://github.com/chinobetoska/PagitOS
 
-## Equipo
-- [NOMBRE] - [ROL]
-- [NOMBRE] - [ROL]
+## Equipo: Ajolodevs
+Roles según lo que cada quien subió al repositorio (commits y pull requests):
+- **Pedro Roberto Juárez Delgadillo** (GitHub `chinobetoska`) - Líder del proyecto y backend. Arquitectura en PHP,
+  integración con pey (QR CoDi, link de pago y webhooks firmados), capa de datos modular (MySQL, Supabase, SQLite y
+  MongoDB), registro multinegocio, conector MCP con OAuth para Claude, auditoría de seguridad, pruebas de punta a punta,
+  despliegue en Hostinger, logo y app instalable. Integró el trabajo del equipo en `main`.
+- **Liam Jacob Martínez Huerta** (GitHub `STYLO-SZN`) - Frontend y experiencia de usuario. Diseño premium y temas
+  claro/oscuro, botones y navegación en celular, accesibilidad, modo sin internet, estado de cuenta para el cliente,
+  pagos en efectivo y directorio de clientes, entrar con Google, pruebas en GitHub Actions y guion del video.
+- **Dylan Abimael Orejas Degante** (GitHub `dylanogx-prg`) - Confiabilidad de cobros. Bitácora de auditoría,
+  simulador de casos borde del webhook, seguimiento del cobro en vivo, filtros de cobranza y rediseño del comprobante.
+- **David Tenopala Solís** - [PENDIENTE: ROL] (no tiene commits ni pull requests en el repositorio).
+
+## Infraestructura
+Todo corre en el entorno completo de **Hostinger**: su servidor web con PHP y su base MySQL (MariaDB 10.11).
+Se despliega desde GitHub a Hostinger. No usamos otros servidores ni servicios de nube para la app.
+
+## Componentes previos o de terceros
+Todo el código de PagitOS se escribió durante la hackatón: el primer commit del repositorio es del
+3 dic 2026. No reutilizamos código de proyectos anteriores del equipo. Usamos:
+- **Claude Code (Anthropic)** como asistente de programación: buena parte de los commits se hicieron con él
+  y lo dicen en el historial (autor "Claude" o coautor).
+- **QR Code Generator for JavaScript** de Kazuhiko Arase (licencia MIT), en `assets/qrcode.js`, para dibujar el QR CoDi.
+- **Fuente Inter** (The Inter Project Authors, SIL Open Font License 1.1), en `assets/fuentes/`.
+- **API de pey** (CoDi por QR y link de pago, webhooks Standard Webhooks) para cobrar.
+- **Google OpenID Connect** para entrar con Google (opcional).
+- **Model Context Protocol (MCP)** para el conector con Claude; el servidor MCP (`mcp.php`) es nuestro, sin SDK.
+- **Hostinger** (PHP + MySQL) para servir la app y **GitHub Actions** para correr las pruebas.
+- No usamos Composer ni npm: no hay otras dependencias.
 
 ## Cómo probarlo
-1. Entra al sitio y regístrate gratis (los negocios nuevos nacen en modo simulado) o usa la cuenta que les dimos: [CORREO].
+1. Entra al sitio y regístrate gratis (los negocios nuevos nacen en modo simulado) o usa la cuenta de prueba para jueces: correo `admin@pagitos.com`, clave `chicharchas`.
 2. Crea una deuda, genera el cobro y mira el QR CoDi y el link de pago.
 3. En Claude agrega el conector de arriba y pide, por ejemplo: "¿Cómo voy hoy?", "¿Quién me debe más de 100 pesos?"
    o "Prepara un recordatorio para [CLIENTE]".
@@ -52,24 +78,15 @@ los casos borde del webhook. GitHub Actions corre todas en cada cambio, en SQLit
 
 ---
 
-## A. Si el cobro real se hizo
-**Cobro CoDi real con pey.**
-- Fecha y hora: [FECHA HORA]
-- Monto: $[MONTO]
-- Folio del recibo en PagitOS: [FOLIO]
-- Referencia de pey (IDC o transacción): [REFERENCIA]
-- Cuenta que recibió el pago: CLABE del equipo terminación [XXXX] / cuenta de pruebas de pey (autorizada por pey el [FECHA])
-- El webhook respondió 204 (captura del portal de pey: [ENLACE O ARCHIVO])
+## Cobro real con pey
+**Cobro CoDi real con pey.** La cuenta CoDi del equipo ya está activa en producción: el webhook y la llave
+de pey están configurados y los pagos llegan a la cuenta del equipo.
+- Fecha y hora: [PENDIENTE: FECHA HORA]
+- Monto: $[PENDIENTE: MONTO]
+- Folio del recibo en PagitOS: [PENDIENTE: FOLIO]
+- Referencia de pey (IDC o transacción): [PENDIENTE: REFERENCIA]
+- Cuenta que recibió el pago: CLABE del equipo terminación [PENDIENTE: XXXX]
+- El webhook respondió 204 (captura del portal de pey: [PENDIENTE: ENLACE O ARCHIVO])
 
-## B. Si pey no activó la cuenta a tiempo
-**Estado de la integración con pey.** PagitOS genera cobros CoDi por QR (`POST /codi/qr`) y link de pago
-(`POST /payment-link/create`) en la API de producción de pey, y registra el pago con el webhook firmado
-(`codi.qr.payment_received` y `payment_link.status_updated`, verificación Standard Webhooks). Solicitamos la
-activación de la cuenta CoDi el [FECHA]; pey indica 5 días hábiles para el registro con Banxico y al cierre seguía
-en proceso ([EVIDENCIA]). La llave de producción y el webhook ya están configurados y verificados con el
-diagnóstico de `/diagnostico.php`. En cuanto la cuenta se active, el primer cobro real funciona sin cambiar código.
-
-Evidencia:
-- Correo o ticket de la solicitud a pey con fecha: [ENLACE O ARCHIVO]
-- Captura del portal de pey con la cuenta "en registro con Banxico": [ENLACE O ARCHIVO]
-- Captura de `/diagnostico.php` en verde: [ENLACE O ARCHIVO]
+## Bounty
+[PENDIENTE: datos del bounty]
