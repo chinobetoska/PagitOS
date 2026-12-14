@@ -160,7 +160,7 @@ Probar con un pago y un webhook reales de pey.
 ## Conectar desde claude.ai o la app del celular (OAuth)
 1. En el `.env` define `APP_KEY` (32+ caracteres al azar) y `APP_URL` con tu dominio https.
 2. En claude.ai (navegador) → Configuración → Conectores → Agregar conector personalizado: URL `https://TU-DOMINIO/mcp.php`.
-3. Claude abre una pantalla de PagitOS: entra con el correo y la clave de tu negocio y pulsa Permitir. Claude solo ve ese negocio.
+3. Claude abre una pantalla de PagitOS: pulsa **Continuar con Google** (la misma cuenta con la que entras a PagitOS; si ya tienes la sesión abierta solo confirma) o entra con correo y clave, y pulsa Permitir. Claude solo ve ese negocio. Google no pide configurar nada nuevo: reutiliza la URI `APP_URL/google.php` que ya está registrada.
 4. El conector aparece tambien en la app del celular.
 
 Sin base de datos: codigos y tokens van firmados con `APP_KEY` (acceso 1 h, renovacion 60 dias). Solo se aceptan redirecciones a claude.ai / claude.com (`OAUTH_REDIRECT_HOSTS`).
