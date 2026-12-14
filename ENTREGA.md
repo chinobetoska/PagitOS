@@ -1,7 +1,7 @@
 # PagitOS: entrega de la hackatón
 
 > Borrador. Falta llenar lo marcado `[PENDIENTE]` antes de entregar.
-> Cierre: 12 dic 2026, 23:59 hora del centro.
+> Cierre: 15 dic 2026, 23:59 hora del centro.
 
 ## Qué es
 PagitOS ayuda a un negocio pequeño a llevar quién le debe y a cobrar esas deudas con **CoDi a través de pey**,
@@ -81,11 +81,13 @@ los casos borde del webhook. GitHub Actions corre todas en cada cambio, en SQLit
 ## Cobro real con pey
 **Cobro CoDi real con pey.** La cuenta CoDi del equipo ya está activa en producción: el webhook y la llave
 de pey están configurados y los pagos llegan a la cuenta del equipo.
-- Fecha y hora: [PENDIENTE: FECHA HORA]
-- Monto: $[PENDIENTE: MONTO]
+- Fecha y hora: 13 dic 2026, 21:41 h
+- Monto: $0.01 (pago QR CoDi)
 - Folio del recibo en PagitOS: [PENDIENTE: FOLIO]
-- Referencia de pey (IDC o transacción): [PENDIENTE: REFERENCIA]
-- Cuenta que recibió el pago: CLABE del equipo terminación [PENDIENTE: XXXX]
+- Referencia del comprobante: 19
+- Clave de rastreo: 6186893776
+- Concepto: tortillas
+- Cuenta que recibió el pago: CLABE del equipo terminación 8539
 - El webhook respondió 204 (captura del portal de pey: [PENDIENTE: ENLACE O ARCHIVO])
 
 ## Bounty
