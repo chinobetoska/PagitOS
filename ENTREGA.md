@@ -30,7 +30,7 @@ desde una pantalla web o platicando con **Claude** (conector MCP).
 ## Enlaces
 - Sitio: https://pagitos.chinobetoska.com
 - Conector para Claude: `https://pagitos.chinobetoska.com/mcp.php` (OAuth o token del menú "Claude")
-- Video: [PENDIENTE: URL DEL VIDEO]
+- Video: https://youtu.be/08SVxzdvHdA
 - Repositorio: https://github.com/chinobetoska/PagitOS
 
 ## Equipo: Ajolodevs
