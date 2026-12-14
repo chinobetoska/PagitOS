@@ -12,6 +12,7 @@ require __DIR__ . '/app/casos.php'; // solo se invoca dentro del demo (ver accio
 require __DIR__ . '/app/tablero.php';
 require __DIR__ . '/app/reportes.php';
 require __DIR__ . '/app/google.php';
+require __DIR__ . '/app/oauth.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -49,7 +50,14 @@ function centavos(string $v): int {
     if ($c <= 0) throw new ErrorNegocio('El monto debe ser mayor a $0');
     return $c;
 }
-function ir(string $a = ''): void { header("Location: index.php$a", true, 303); exit; }
+function ir(string $a = ''): void {
+    // Si el login venia de conectar Claude (OAuth), al entrar se regresa a la pantalla de confirmacion
+    global $cfg;
+    if (!empty($_SESSION['dentro']) && is_string($_SESSION['mcp_req'] ?? null)) {
+        $req = $_SESSION['mcp_req']; unset($_SESSION['mcp_req']);
+        header('Location: ' . urlBase($cfg) . '/oauth/authorize?req=' . urlencode($req), true, 303); exit;
+    }
+    header("Location: index.php$a", true, 303); exit; }
 function json(int $http, array $b): void {
     http_response_code($http);
     header('Content-Type: application/json; charset=utf-8');
@@ -62,7 +70,9 @@ function iniciarSesion(int $negocioId): ?string {
     session_regenerate_id(true);
     Demo::borrar($_SESSION['demo'] ?? null);
     $pendiente = $_SESSION['aprobar'] ?? null; // deep link del asistente abierto antes de entrar
+    $mcp = $_SESSION['mcp_req'] ?? null; // conexion de Claude (OAuth) en curso: se conserva para volver a confirmarla
     $_SESSION = ['csrf' => $_SESSION['csrf'], 'dentro' => true, 'negocio' => $negocioId];
+    if (is_string($mcp)) $_SESSION['mcp_req'] = $mcp;
     return is_string($pendiente) && esCodigo($pendiente) ? $pendiente : null;
 }
 function campo(string $accion, array $extra = []): string {
@@ -119,7 +129,12 @@ if (defined('PAGITOS_GOOGLE')) {
         if (!googleConfigurado($cfg)) throw new ErrorNegocio('El acceso con Google no está configurado en este servidor');
         $cu = Conexion::cuentas($cfg);
         if (!$cu->googleDisponible()) throw new ErrorNegocio('El acceso con Google aún no está activado en la base de datos');
-        if (!isset($_GET['code']) && !isset($_GET['error'])) { header('Location: ' . googleInicio($cfg), true, 302); exit; }
+        if (!isset($_GET['code']) && !isset($_GET['error'])) {
+            // ?mcp=<solicitud firmada de /oauth/authorize>: al terminar el login se vuelve a confirmar la conexion con Claude
+            unset($_SESSION['mcp_req']);
+            if (is_string($_GET['mcp'] ?? null) && oauthVerificar($cfg, 'req', $_GET['mcp'])) $_SESSION['mcp_req'] = $_GET['mcp'];
+            header('Location: ' . googleInicio($cfg), true, 302); exit;
+        }
         $g = googleRegresar($cfg, $_GET);
         $d = googleDecidir($cu, $cfg, $g);
         if (isset($d['entrar'])) {

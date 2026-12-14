@@ -7,6 +7,7 @@ require __DIR__ . '/app/tools.php';
 require __DIR__ . '/app/cuentas.php';
 require __DIR__ . '/app/web.php';
 require __DIR__ . '/app/oauth.php';
+require __DIR__ . '/app/google.php';
 
 $ruta = getenv('PAGITOS_CONFIG') ?: __DIR__ . '/app/config.php';
 if (!is_file($ruta)) { http_response_code(503); exit('PagitOS: falta app/config.php'); }
@@ -40,7 +41,7 @@ function pagina(string $titulo, string $html, int $http = 200): never {
        . '.t{max-width:420px;margin:8vh auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 2px 12px #0001}'
        . 'h1{font-size:1.25rem;margin:0 0 12px}p{line-height:1.45;margin:8px 0}input{width:100%;box-sizing:border-box;padding:12px;font-size:1rem;border:1px solid #c9ced6;border-radius:10px;margin:12px 0}'
        . 'button{width:100%;padding:12px;font-size:1rem;border:0;border-radius:10px;background:#1f6feb;color:#fff;margin-top:6px}'
-       . 'button.s{background:#e9ecf0;color:#1b1f24}.m{color:#5b6470;font-size:.9rem}.x{color:#b3261e}'
+       . 'button.s{background:#e9ecf0;color:#1b1f24}a.g{display:flex;gap:10px;align-items:center;justify-content:center;padding:12px;border:1px solid #c9ced6;border-radius:10px;color:#1b1f24;text-decoration:none;margin:12px 0}.m{color:#5b6470;font-size:.9rem}.x{color:#b3261e}'
        . '</style></head><body><div class="t">' . $html . '</div></body></html>';
     exit;
 }
@@ -95,12 +96,20 @@ if (str_ends_with($path, '/oauth/register')) {
     ]);
 }
 
-// ---------- Autorizar: aqui entras con el correo y la clave de tu negocio ----------
+// ---------- Autorizar: entras con Google (o correo y clave) y confirmas ----------
 if (str_ends_with($path, '/oauth/authorize')) {
     $src = $metodo === 'POST' ? $_POST : $_GET;
     $s = fn(string $k): string => is_string($src[$k] ?? null) ? $src[$k] : '';
 
-    if ($metodo === 'POST') {
+    // Sesion web de PagitOS (la misma cookie de index.php): si el dueno ya entro, incluso con Google, solo confirma.
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+    session_start();
+    $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
+    $sesionId = !empty($_SESSION['dentro']) && !isset($_SESSION['demo']) && time() - (int)($_SESSION['visto'] ?? time()) <= 8 * 3600
+        ? (int)($_SESSION['negocio'] ?? 0) : 0;
+
+    if ($s('req') !== '') {
         $r = oauthVerificar($cfg, 'req', $s('req'));
         if (!$r) pagina('Solicitud vencida', '<h1>Solicitud vencida</h1><p>Vuelve a conectar desde Claude.</p>', 400);
         $cli = ['n' => $r['n']];
@@ -117,33 +126,65 @@ if (str_ends_with($path, '/oauth/authorize')) {
         if (!preg_match('/^[A-Za-z0-9_-]{43,128}$/', $cc) || $s('code_challenge_method') !== 'S256')
             volver($ru, ['error' => 'invalid_request', 'error_description' => 'Se requiere PKCE S256', 'state' => $estado]);
     }
+    $req = oauthFirmar($cfg, 'req', ['ci' => $cid, 'ru' => $ru, 'st' => $estado, 'cc' => $cc, 'n' => $cli['n']], 600);
+    $host = (string)parse_url($ru, PHP_URL_HOST);
 
     $aviso = '';
     if ($metodo === 'POST') {
         if ($s('decision') === 'cancelar') volver($ru, ['error' => 'access_denied', 'state' => $estado]);
         try {
-            $n = entrarNegocio(Conexion::cuentas($cfg), $cfg, $s('correo'), $s('clave'));
+            if ($s('modo') === 'sesion') {
+                // Confirmacion con la sesion ya abierta (Google o correo): el token CSRF evita que otro sitio la dispare
+                if (!$sesionId || !hash_equals($_SESSION['csrf'], $s('csrf'))) throw new ErrorNegocio('Tu sesión de PagitOS venció. Entra de nuevo.');
+                $n = Conexion::cuentas($cfg)->negocio($sesionId);
+                if (!$n) throw new ErrorNegocio('No encontramos tu negocio. Entra de nuevo.');
+            } else {
+                $n = entrarNegocio(Conexion::cuentas($cfg), $cfg, $s('correo'), $s('clave'));
+            }
             // El codigo y los tokens llevan el negocio: Claude solo vera sus deudas y cobros
             $code = oauthFirmar($cfg, 'cod', ['ci' => $cid, 'ru' => $ru, 'cc' => $cc, 'ng' => (int)$n['id']], 300);
             volver($ru, ['code' => $code, 'state' => $estado]);
         } catch (ErrorNegocio $x) {
             $aviso = $x->getMessage();
+            if ($s('modo') === 'sesion') $sesionId = 0;
         } catch (Throwable $x) {
             error_log('oauth: ' . $x->getMessage());
             $aviso = 'No se pudo conectar con la base de datos.';
         }
     }
 
-    $req = oauthFirmar($cfg, 'req', ['ci' => $cid, 'ru' => $ru, 'st' => $estado, 'cc' => $cc, 'n' => $cli['n']], 600);
-    $host = (string)parse_url($ru, PHP_URL_HOST);
-    pagina('Conectar PagitOS',
-        '<h1>Conectar PagitOS</h1>'
+    $intro = '<h1>Conectar PagitOS</h1>'
         . '<p><b>' . e($cli['n']) . '</b> (' . e($host) . ') quiere conectarse a tu negocio en PagitOS.</p>'
         . '<p class="m">Podrá consultar y registrar deudas y preparar cobros. Los cobros reales se confirman solo en la pantalla de PagitOS.</p>'
-        . ($aviso ? '<p class="x">' . e($aviso) . '</p>' : '')
+        . ($aviso ? '<p class="x">' . e($aviso) . '</p>' : '');
+
+    // Con sesion abierta: un toque para permitir
+    if ($sesionId && $s('otra') === '') {
+        try { $neg = Conexion::cuentas($cfg)->negocio($sesionId); } catch (Throwable $x) { $neg = null; }
+        if ($neg) {
+            pagina('Conectar PagitOS', $intro
+                . '<p>Vas a conectar el negocio <b>' . e((string)$neg['nombre']) . '</b>.</p>'
+                . '<form method="post" action="' . e($base) . '/oauth/authorize">'
+                . '<input type="hidden" name="req" value="' . e($req) . '"><input type="hidden" name="modo" value="sesion">'
+                . '<input type="hidden" name="csrf" value="' . e($_SESSION['csrf']) . '">'
+                . '<button type="submit" name="decision" value="permitir">Permitir</button>'
+                . '<button type="submit" name="decision" value="cancelar" class="s" formnovalidate>Cancelar</button></form>'
+                . '<p class="m"><a href="' . e($base) . '/oauth/authorize?req=' . e(urlencode($req)) . '&otra=1">Usar otra cuenta</a></p>');
+        }
+    }
+
+    // Sin sesion: Google (si esta activo) o correo y clave
+    $google = '';
+    try {
+        if (googleConfigurado($cfg) && Conexion::cuentas($cfg)->googleDisponible()) {
+            $google = '<a class="g" href="' . e($base) . '/google.php?mcp=' . e(urlencode($req)) . '">' . logoGoogle() . ' Continuar con Google</a>'
+                . '<p class="m" style="text-align:center">o con tu correo y clave</p>';
+        }
+    } catch (Throwable $x) { error_log('oauth google: ' . $x->getMessage()); }
+    pagina('Conectar PagitOS', $intro . $google
         . '<form method="post" action="' . e($base) . '/oauth/authorize" autocomplete="off">'
         . '<input type="hidden" name="req" value="' . e($req) . '">'
-        . '<input type="email" name="correo" placeholder="Correo de tu negocio" required autofocus autocomplete="email">'
+        . '<input type="email" name="correo" placeholder="Correo de tu negocio" required autocomplete="email">'
         . '<input type="password" name="clave" placeholder="Tu clave de PagitOS" required autocomplete="current-password">'
         . '<button type="submit" name="decision" value="permitir">Permitir</button>'
         . '<button type="submit" name="decision" value="cancelar" class="s" formnovalidate>Cancelar</button>'

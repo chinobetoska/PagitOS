@@ -657,6 +657,39 @@ try {
     $r = $atacante->post('google_vincular', ['clave' => 'claveDeAna1']);
     $ok(!str_contains($r['cuerpo'], 'Abarrotes Ana'), 'sin paso pendiente no se puede forzar la vinculación');
 
+    // Conectar Claude con la misma cuenta de Google: /oauth/authorize ofrece Google y, al volver, solo pide confirmar
+    $gmcp = "$tmp/gmcp.txt";
+    $qo = http_build_query(['response_type' => 'code', 'client_id' => $cli['client_id'], 'redirect_uri' => $ru, 'state' => 'st-g', 'code_challenge' => $cc, 'code_challenge_method' => 'S256']);
+    $pag = http('GET', "$base/oauth/authorize?$qo", null, [], $gmcp);
+    $ok(preg_match('#href="[^"]*/google\.php\?mcp=([^"]+)"#', $pag['cuerpo'], $mg) === 1 && str_contains($pag['cuerpo'], 'Continuar con Google'), 'OAuth: la pantalla de Claude ofrece Continuar con Google');
+    $reqG = html_entity_decode(urldecode($mg[1] ?? ''));
+    $ini = http('GET', "$base/google.php?mcp=" . rawurlencode($reqG), null, [], $gmcp);
+    parse_str((string)parse_url($ini['ir'], PHP_URL_QUERY), $qg);
+    $codG = rtrim(strtr(base64_encode(json_encode(['iss' => 'https://accounts.google.com', 'aud' => 'cliente.prueba', 'exp' => time() + 300, 'iat' => time(), 'nonce' => $qg['nonce'] ?? '',
+        'email_verified' => true, '_challenge' => $qg['code_challenge'] ?? '', 'sub' => 'g-gina-1', 'email' => 'gina@gmail.com', 'name' => 'Gina López'])), '+/', '-_'), '=');
+    $vg = http('GET', "$base/google.php?code=" . rawurlencode($codG) . '&state=' . rawurlencode($qg['state'] ?? ''), null, [], $gmcp);
+    $ok(str_contains($vg['ir'], '/oauth/authorize?req='), 'OAuth con Google: al entrar vuelve a la confirmación de Claude');
+    $conf = http('GET', $base . substr($vg['ir'], strlen('https://pagitos.prueba')), null, [], $gmcp);
+    $ok($conf['http'] === 200 && str_contains($conf['cuerpo'], 'Fonda Gina') && preg_match('/name="csrf" value="([0-9a-f]+)"/', $conf['cuerpo'], $mc) === 1, 'OAuth con Google: confirma el negocio de la sesión (Fonda Gina)');
+    preg_match('/name="req" value="([^"]+)"/', $conf['cuerpo'], $mr);
+    $sinCsrf = http('POST', "$base/oauth/authorize", ['req' => html_entity_decode($mr[1]), 'modo' => 'sesion', 'decision' => 'permitir'], [], $gmcp);
+    $ok($sinCsrf['http'] === 200 && !str_starts_with($sinCsrf['ir'], $ru), 'OAuth con sesión: sin token CSRF no da código');
+    $sinSesion = http('POST', "$base/oauth/authorize", ['req' => html_entity_decode($mr[1]), 'modo' => 'sesion', 'csrf' => $mc[1], 'decision' => 'permitir']);
+    $ok($sinSesion['http'] === 200 && !str_starts_with($sinSesion['ir'], $ru), 'OAuth con sesión: sin cookie de sesión no da código');
+    $okG = http('POST', "$base/oauth/authorize", ['req' => html_entity_decode($mr[1]), 'modo' => 'sesion', 'csrf' => $mc[1], 'decision' => 'permitir'], [], $gmcp);
+    parse_str((string)parse_url($okG['ir'], PHP_URL_QUERY), $vg2);
+    $ok(str_starts_with($okG['ir'], $ru) && ($vg2['state'] ?? '') === 'st-g' && !empty($vg2['code']), 'OAuth con Google: confirmar devuelve code y state a claude.ai');
+    $tg = json_decode(http('POST', "$base/oauth/token", ['grant_type' => 'authorization_code', 'client_id' => $cli['client_id'], 'code' => $vg2['code'], 'redirect_uri' => $ru, 'code_verifier' => $ver])['cuerpo'], true);
+    $r = $herr($mcp($tg['access_token'] ?? 'x', 'tools/call', ['name' => 'buscar_deudas', 'arguments' => ['estado' => 'todas']]));
+    $ok(isset($r['deudas']) && !in_array('Cliente de Ana', array_column($r['deudas'], 'cliente'), true) && !in_array('Doña Lupe', array_column($r['deudas'], 'cliente'), true), 'OAuth con Google: el token ve solo el negocio de Gina');
+    $otra = http('GET', "$base/oauth/authorize?$qo&otra=1", null, [], $gmcp);
+    $ok(str_contains($otra['cuerpo'], 'Continuar con Google') && !str_contains($otra['cuerpo'], 'Vas a conectar'), 'OAuth: "usar otra cuenta" vuelve a las opciones de entrada');
+    $malMcp = http('GET', "$base/google.php?mcp=basura", null, [], "$tmp/gmcp2.txt");
+    parse_str((string)parse_url($malMcp['ir'], PHP_URL_QUERY), $qm);
+    $vm = http('GET', "$base/google.php?code=" . rawurlencode(rtrim(strtr(base64_encode(json_encode(['iss' => 'https://accounts.google.com', 'aud' => 'cliente.prueba', 'exp' => time() + 300, 'iat' => time(), 'nonce' => $qm['nonce'] ?? '',
+        'email_verified' => true, '_challenge' => $qm['code_challenge'] ?? '', 'sub' => 'g-gina-1', 'email' => 'gina@gmail.com', 'name' => 'Gina'])), '+/', '-_'), '=')) . '&state=' . rawurlencode($qm['state'] ?? ''), null, [], "$tmp/gmcp2.txt");
+    $ok(!str_contains($vm['ir'], '/oauth/authorize'), 'google.php?mcp con solicitud falsa no redirige a OAuth');
+
     // Respuestas de Google que no se aceptan
     $rara = new Persona($base, "$tmp/rara.txt");
     $malos = [
